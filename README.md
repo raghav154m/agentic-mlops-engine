@@ -1,204 +1,91 @@
-Here is a comprehensive, production-grade **`README.md`** designed to highlight the architecture, engineering depth, and resume value of your project.
+# Agentic MLOps Engine
 
----
+A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, runs it, and repairs the code itself when it crashes.
 
-### Step 1: Update `README.md`
+> **Status:** under active development. See [Roadmap](#roadmap) for what's planned.
 
-Open `README.md` in the root of your project directory and replace its contents with:
+## How it works
 
-```markdown
-# ⚡ Autonomous Agentic MLOps Engine
-
-[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue.svg)](https://www.python.org/)
-[![LangGraph](https://img.shields.io/badge/Orchestration-LangGraph-orange.svg)](https://github.com/langchain-ai/langgraph)
-[![Groq LPU](https://img.shields.io/badge/LLM%20Inference-Groq%20Cloud-black.svg)](https://groq.com/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-
-An autonomous, multi-agent MLOps framework that profiles tabular data, formulates machine learning strategies, synthesizes modular pipeline code, and iteratively debugs execution failures in a sandboxed runtime environment using a self-healing feedback loop.
-
----
-
-## 🏗️ System Architecture
-
-
+```mermaid
+flowchart TD
+    A[CSV + target column] --> B[Profiler<br/>pandas statistics, no LLM]
+    B --> C[Strategy agent<br/>LLM plans cleaning, features, model]
+    C --> D[Coder agent<br/>LLM writes a scikit-learn script]
+    D --> E[Sandbox runner<br/>runs the script with a timeout]
+    E -- crashed, retries left --> F[Debugger agent<br/>LLM fixes code from the traceback]
+    F --> E
+    E -- succeeded --> G[Exporter<br/>pipeline.py + PDF report]
+    E -- crashed 3 times --> H[Stop and show the error]
 ```
 
-```
-                              +-------------------+
-                              |   Raw CSV Data    |
-                              +---------+---------+
-                                        |
-                                        v
-                             +---------------------+
-                             | 1. Profiler Node    |
-                             | (Stat / Missingness)|
-                             +----------+----------+
-                                        |
-                                        v
-                             +---------------------+
-                             | 2. Strategy Agent   |
-                             | (Pydantic JSON Spec)|
-                             +----------+----------+
-                                        |
-                                        v
-                             +---------------------+
-                             | 3. Coder Agent      |
-                             | (Python Synthesizer)|
-                             +----------+----------+
-                                        |
-                                        v
-                             +---------------------+
-                 +---------->| 4. Sandbox Runner   |<---------+
-                 |           | (Isolated Subprocess|          |
-                 |           +----------+----------+          |
-                 |                      |                     |
-                 |               [Exit Code == 0?]            |
-                 |                      |                     |
-    (Failure / Traceback)         +-----+-----+         (Fix & Retry)
-                 |                |           |               |
-                 v               YES          NO              |
-      +---------------------+     |           |               |
-      | 5. Debugger Agent   |     |           +---------------+
-      | (Self-Healing Loop) |     |       (Max Retries <= 3)
-      +---------------------+     v
-                           +---------------------+
-                           | 6. Exporter Node    |
-                           | (Pipeline & PDF Gen)|
-                           +----------+----------+
-                                      |
-                                      v
-                           +---------------------+
-                           |  Production Assets  |
-                           | (PDF, Code, Model)  |
-                           +---------------------+
+| Step | File | What it does |
+|---|---|---|
+| Profiler | `profiler/dataset_profiler.py` | Column types, unique counts, missing values, numeric ranges, likely ID columns |
+| Strategy agent | `agents/strategy_agent.py` | Returns a JSON plan: problem type, cleaning steps, feature engineering, model |
+| Coder agent | `agents/code_generator.py` | Writes a complete script using `Pipeline`, `ColumnTransformer` and cross-validation |
+| Sandbox runner | `runner/sandbox.py` | Runs the script in a separate Python process with a 45-second timeout and captures its output |
+| Debugger agent | `agents/debugger_agent.py` | Rewrites the script from the error traceback; up to 3 retries |
+| Exporter | `exporter/report_generator.py` | Saves the working script and a PDF summary to `artifacts/` |
+| Workflow | `workflow/graph.py` | The LangGraph state machine connecting the steps |
+| UI | `app.py` | Streamlit app: upload a CSV, pick a target, view code and download results |
 
-```
+The LLM runs on [Groq](https://groq.com/) (`openai/gpt-oss-20b` by default; see `agents/llm.py`).
 
-```
+## Quick start
 
----
-
-## ✨ Core Features & Agent Roles
-
-* **Dataset Profiler (`profiler/`)**: Extracts summary statistics, type inferences, cardinality counts, skewness, class distributions, and missingness metrics deterministically without LLM hallucinations.
-* **Strategy Agent (`agents/strategy_agent.py`)**: Consumes the JSON profile and generates a structured, strict-schema ML plan using Pydantic (data cleaning, feature encoding, scaling, cross-validation, model selection).
-* **Code Generator Agent (`agents/code_generator.py`)**: Synthesizes clean, production-grade Scikit-Learn code based on the JSON strategy.
-* **Execution Sandbox Runner (`runner/sandbox.py`)**: Safely runs generated scripts in an isolated subprocess with timeout guards, capturing `stdout` and `stderr` without risking host process corruption.
-* **Self-Healing Debugger (`agents/debugger_agent.py`)**: Intercepts runtime stack traces (e.g., `ValueError`, `KeyError`, `IndexError`, fold mismatches), analyzes the failure context, patches the script, and re-submits it to the sandbox automatically.
-* **Artifact Exporter & PDF Generator (`exporter/`)**: Exports validated Python pipeline scripts and generates an executive PDF summary using ReportLab containing run metrics, profiling summaries, and architectural decisions.
-* **Interactive UI (`app.py`)**: Streamlit web dashboard providing drag-and-drop ingestion, real-time agent execution status, code viewer, and artifact downloads.
-
----
-
-## 🛠️ Tech Stack
-
-| Domain | Technologies Used |
-| :--- | :--- |
-| **Agentic Framework** | LangGraph, LangChain Core |
-| **LLM Inference** | Groq Cloud (`qwen/qwen3.6-27b` / `llama-3.3-70b-versatile`) |
-| **Data & ML** | Pandas, NumPy, Scikit-Learn, Joblib |
-| **Execution & Sandbox** | Python Subprocess, Safe Timeout Wrappers |
-| **Reporting & UI** | ReportLab (PDF Generation), Streamlit |
-
----
-
-## 📁 Repository Structure
-
-```text
-agentic-mlops-engine/
-├── agents/
-│   ├── __init__.py
-│   ├── code_generator.py      # Synthesizes Scikit-Learn pipelines
-│   ├── debugger_agent.py      # Self-healing runtime error patcher
-│   └── strategy_agent.py      # Structured Pydantic strategy planner
-├── artifacts/                 # Generated outputs (ignored from git tracking)
-│   ├── pipeline.py
-│   └── summary_report.pdf
-├── data/
-│   └── sample_dataset.csv     # Sample tabular test data
-├── exporter/
-│   ├── __init__.py
-│   └── report_generator.py    # ReportLab automated PDF builder
-├── profiler/
-│   ├── __init__.py
-│   └── dataset_profiler.py    # Deterministic statistical profiler
-├── runner/
-│   ├── __init__.py
-│   └── sandbox.py             # Subprocess execution harness
-├── workflow/
-│   ├── __init__.py
-│   ├── graph.py               # LangGraph cyclic state machine
-│   └── state.py               # TypedDict state definition
-├── .env.example               # Template for API keys
-├── .gitignore
-├── app.py                     # Streamlit web interface
-├── requirements.txt
-└── README.md
-
-```
-
----
-
-## 🚀 Quick Start Guide
-
-### 1. Clone the Repository
+Requires Python 3.10+ and a free Groq API key.
 
 ```bash
-git clone [https://github.com/raghav154m/agentic-mlops-engine.git](https://github.com/raghav154m/agentic-mlops-engine.git)
+git clone https://github.com/raghav154m/agentic-mlops-engine.git
 cd agentic-mlops-engine
-
-```
-
-### 2. Set Up Virtual Environment
-
-```bash
-python3 -m venv venv
-source venv/bin/activate
+python3 -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
-
+cp .env.example .env   # then put your GROQ_API_KEY in .env
 ```
 
-### 3. Configure Environment Variables
-
-Create a `.env` file in the root directory:
+Run on the bundled sample dataset (400 customers, target `churn`):
 
 ```bash
-GROQ_API_KEY=your_groq_api_key_here
-
+python -m workflow.graph
 ```
 
-### 4. Run via Terminal (LangGraph State Machine)
-
-```bash
-python3 -m workflow.graph
-
-```
-
-### 5. Run via Interactive Streamlit UI
+Or use the web app:
 
 ```bash
 streamlit run app.py
-
 ```
 
----
+Outputs are written to `artifacts/`: `pipeline.py`, `model.joblib` and `summary_report.pdf`.
 
-## 🔄 Self-Healing Loop in Action
+## Sample data
 
-When an execution edge-case occurs (e.g., small dataset class counts breaking a 5-fold cross-validation split):
+`data/sample_dataset.csv` is a synthetic customer-churn table generated by `scripts/make_sample_data.py`. It is messy on purpose: missing values, percentage strings (`"15%"`) and an ID column, so the agents have something to handle.
 
-```text
-⚙️ [Node 4: Sandbox Runner] Executing script (Attempt 1)...
-❌ Runtime error intercepted: ValueError: n_splits=5 cannot be greater than the number of members in each class.
+## Tests
 
-🛠️ [Node 5: Debugger] Diagnosing error & patching code (Retry #1)...
-⚙️ [Node 4: Sandbox Runner] Executing script (Attempt 2)...
-✅ Pipeline executed successfully in sandbox!
-
-📦 [Node 6: Exporter] Exporting pipeline code and PDF report...
-✅ Exported script: artifacts/pipeline.py
-✅ Exported report: artifacts/summary_report.pdf
-
+```bash
+pip install -r requirements-dev.txt
+pytest
 ```
 
----
+The tests need no API key. The workflow test replaces the LLM agents with fakes and runs the whole graph, including one self-healing retry, on the sample data.
+
+## Known limitations
+
+- The sandbox is a separate process with a timeout, not an isolated container: generated code has the same file and network access as you. Don't run it on data or machines you can't afford to expose.
+- A run counts as successful when the script exits without error; the metrics it prints are not yet checked.
+- The strategy is parsed from the LLM's text and falls back to a default plan if parsing fails.
+
+## Roadmap
+
+1. ~~Make the repo runnable: dependencies, sample data, tests~~
+2. Correctness: verified outputs, per-run folders, debugger with attempt history
+3. Docker sandbox with no network access
+4. Pydantic-validated strategy that drives the generated code
+5. Benchmark across public datasets
+6. Live Streamlit progress, CI, hosted demo
+7. Project landing page
+
+## License
+
+MIT, see [LICENSE](LICENSE).
