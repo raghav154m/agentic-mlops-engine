@@ -1,39 +1,53 @@
-from pathlib import Path
-from runner.sandbox import SandboxRunner
+import textwrap
+
+from runner.sandbox import execute_script
+
+VALID_SCRIPT = textwrap.dedent("""\
+    import pandas as pd
+
+    df = pd.DataFrame({"a": [1, 2, 3]})
+    total = int(df["a"].sum())
+
+    # padding lines so the script passes the minimum-length guard
+    result = total * 2
+    print(f"total={total} result={result}")
+    """)
 
 
-def test_sandbox_execution():
-    runner = SandboxRunner(workspace_dir="sandbox_workspace")
-    workspace = Path("sandbox_workspace")
-    workspace.mkdir(exist_ok=True)
-
-    print("==========================================")
-    print(" Running Sandbox Execution Verification   ")
-    print("==========================================")
-
-    # Test Case 1: Valid Execution
-    valid_script = workspace / "test_valid.py"
-    valid_script.write_text("import pandas as pd\nprint('Pandas loaded successfully!')")
-
-    success, stdout, stderr = runner.execute_script(str(valid_script))
-    print("\n--- Test 1: Valid Script Execution ---")
-    print(f"Status Success : {success}")
-    print(f"Stdout Output  : {stdout.strip()}")
-    print(f"Stderr Output  : {stderr.strip()}")
-
-    # Test Case 2: Intentional Runtime Crash (KeyError)
-    failing_script = workspace / "test_error.py"
-    failing_script.write_text(
-        "import pandas as pd\ndf = pd.DataFrame({'a': [1, 2, 3]})\nprint(df['missing_column'])"
-    )
-
-    success, stdout, stderr = runner.execute_script(str(failing_script))
-    print("\n--- Test 2: Error Interception Execution ---")
-    print(f"Status Success : {success}")
-    print(f"Stdout Output  : {stdout.strip()}")
-    print(f"Captured Stderr Stack Trace:\n{stderr.strip()}")
-    print("==========================================\n")
+def write(tmp_path, name, code):
+    path = tmp_path / name
+    path.write_text(code)
+    return str(path)
 
 
-if __name__ == "__main__":
-    test_sandbox_execution()
+def test_valid_script_succeeds(tmp_path):
+    ok, stdout, stderr = execute_script(write(tmp_path, "ok.py", VALID_SCRIPT))
+    assert ok
+    assert "total=6 result=12" in stdout
+
+
+def test_runtime_error_is_captured(tmp_path):
+    code = VALID_SCRIPT + 'print(df["missing_column"])\n'
+    ok, _, stderr = execute_script(write(tmp_path, "bad.py", code))
+    assert not ok
+    assert "KeyError" in stderr
+    assert "missing_column" in stderr
+
+
+def test_timeout_is_reported(tmp_path):
+    code = VALID_SCRIPT + "import time\ntime.sleep(5)\n"
+    ok, _, stderr = execute_script(write(tmp_path, "slow.py", code), timeout=1)
+    assert not ok
+    assert "timed out" in stderr
+
+
+def test_missing_script(tmp_path):
+    ok, _, stderr = execute_script(str(tmp_path / "nope.py"))
+    assert not ok
+    assert "not found" in stderr
+
+
+def test_placeholder_script_is_rejected(tmp_path):
+    ok, _, stderr = execute_script(write(tmp_path, "lazy.py", "...\n"))
+    assert not ok
+    assert "incomplete" in stderr
