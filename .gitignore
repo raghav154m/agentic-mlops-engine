@@ -1,28 +1,25 @@
-# Virtual Environments
+# Virtual environments
 venv/
 .venv/
 env/
 
-# Python Cache & Runtime Artifacts
+# Python cache
 __pycache__/
 *.pyc
 .pytest_cache/
 
-# Execution Sandbox Runtime Outputs
-sandbox_workspace/
-
-# Environment Variables & Sensitive API Keys
+# Secrets
 .env
 
-# Model & Data Artifacts
-*.pkl
-*.joblib
-*.csv
-.DS_Store
-.env
-__pycache__/
-*.pyc
-venv/
+# Runtime outputs (generated on every run)
 sandbox_workspace/
 artifacts/
+
+# Data and model files (the bundled sample dataset is kept)
+*.csv
+!data/sample_dataset.csv
+*.pkl
+*.joblib
+
+# OS
 .DS_Store

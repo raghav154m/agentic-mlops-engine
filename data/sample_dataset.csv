@@ -1,0 +1,401 @@
+customer_id,gender,age,tenure_months,contract,payment_method,monthly_charges,total_charges,discount,support_calls,churn
+C10000,Female,33.0,1,One year,UPI,101.2,101.2,15%,2,No
+C10001,Female,44.0,22,Month-to-month,Bank transfer,63.69,,15%,2,Yes
+C10002,Female,24.0,37,Two year,Bank transfer,79.09,2926.33,5%,2,No
+C10003,Female,75.0,66,One year,Card,18.0,1188.0,5%,4,No
+C10004,Male,64.0,53,Month-to-month,Bank transfer,41.09,2177.77,5%,1,No
+C10005,Female,35.0,56,Two year,Bank transfer,62.66,3508.96,15%,3,No
+C10006,Female,59.0,39,One year,Bank transfer,43.2,1684.8,15%,2,No
+C10007,Female,60.0,8,One year,UPI,87.86,702.88,0%,3,Yes
+C10008,Male,55.0,28,Month-to-month,UPI,119.93,3358.04,10%,1,No
+C10009,Male,21.0,71,Month-to-month,Bank transfer,40.58,2881.18,0%,0,Yes
+C10010,Female,72.0,4,Month-to-month,Card,49.06,196.24,10%,0,Yes
+C10011,Female,77.0,63,Two year,UPI,75.89,4781.07,5%,3,No
+C10012,Female,,49,One year,Card,110.28,5403.72,5%,1,No
+C10013,Female,78.0,21,Two year,Bank transfer,39.44,828.24,10%,2,No
+C10014,Male,75.0,56,Month-to-month,Bank transfer,76.23,4268.88,5%,1,Yes
+C10015,Male,63.0,60,Month-to-month,Card,115.53,6931.8,5%,1,No
+C10016,Female,21.0,4,One year,Bank transfer,28.71,,15%,1,No
+C10017,Female,46.0,8,Month-to-month,Bank transfer,37.97,303.76,20%,1,No
+C10018,Male,33.0,48,Two year,Cash,59.41,2851.68,0%,3,Yes
+C10019,Male,31.0,71,One year,Cash,56.99,4046.29,5%,1,No
+C10020,Male,69.0,2,One year,Card,90.32,180.64,20%,2,No
+C10021,Male,68.0,48,Month-to-month,UPI,76.04,3649.92,10%,1,No
+C10022,Female,50.0,10,Two year,UPI,25.63,256.3,5%,2,No
+C10023,Male,63.0,47,Two year,Bank transfer,82.89,3895.83,10%,3,Yes
+C10024,Female,26.0,45,One year,Bank transfer,55.56,2500.2,0%,2,No
+C10025,Male,31.0,7,Month-to-month,Cash,101.86,713.02,0%,1,Yes
+C10026,Female,71.0,49,Month-to-month,Bank transfer,54.31,2661.19,15%,7,Yes
+C10027,Male,45.0,64,Month-to-month,Card,54.08,3461.12,10%,1,No
+C10028,Female,,62,Month-to-month,Bank transfer,83.53,,15%,1,No
+C10029,Female,46.0,3,One year,Bank transfer,89.07,267.21,5%,1,No
+C10030,Female,30.0,18,One year,Bank transfer,81.2,1461.6,20%,1,No
+C10031,Female,69.0,18,Two year,Card,27.86,,10%,2,No
+C10032,Female,65.0,33,Month-to-month,Card,83.45,2753.85,15%,0,No
+C10033,Female,60.0,11,Month-to-month,Cash,44.14,485.54,0%,3,No
+C10034,Male,39.0,61,Month-to-month,Card,75.88,4628.68,0%,1,No
+C10035,Male,57.0,56,Month-to-month,UPI,34.41,1926.96,15%,2,No
+C10036,Male,77.0,58,Month-to-month,UPI,81.16,4707.28,20%,0,No
+C10037,Male,58.0,15,Month-to-month,UPI,49.84,747.6,20%,4,Yes
+C10038,Female,48.0,2,Month-to-month,Cash,37.93,75.86,5%,0,No
+C10039,Male,34.0,65,One year,Card,87.85,5710.25,0%,1,No
+C10040,Male,50.0,21,Month-to-month,Bank transfer,76.04,1596.84,20%,2,Yes
+C10041,Female,41.0,47,Two year,Card,54.65,2568.55,15%,1,No
+C10042,Male,55.0,65,One year,UPI,106.28,6908.2,5%,2,No
+C10043,Male,20.0,3,Month-to-month,UPI,58.98,176.94,15%,5,No
+C10044,Female,29.0,1,Two year,,70.8,70.8,20%,3,No
+C10045,Female,66.0,1,Two year,Bank transfer,76.72,76.72,5%,1,Yes
+C10046,Female,41.0,12,Month-to-month,Card,54.51,654.12,15%,2,No
+C10047,Female,44.0,4,Month-to-month,Cash,81.78,327.12,15%,3,Yes
+C10048,Female,51.0,59,One year,UPI,56.66,3342.94,10%,4,No
+C10049,Female,45.0,44,Month-to-month,Cash,59.71,2627.24,15%,1,No
+C10050,Male,65.0,70,Month-to-month,Bank transfer,104.07,7284.9,5%,0,No
+C10051,Female,33.0,57,Month-to-month,,43.99,2507.43,20%,1,No
+C10052,Male,65.0,69,One year,Bank transfer,18.0,1242.0,20%,0,No
+C10053,Male,30.0,17,One year,UPI,110.27,1874.59,20%,0,No
+C10054,Female,,21,One year,Card,120.0,2520.0,15%,2,No
+C10055,Female,54.0,61,One year,Cash,59.87,3652.07,0%,2,No
+C10056,Male,72.0,18,Month-to-month,Card,21.58,388.44,5%,0,No
+C10057,Female,32.0,5,One year,Bank transfer,62.24,311.2,10%,4,Yes
+C10058,Female,54.0,48,Month-to-month,Bank transfer,62.84,3016.32,20%,2,No
+C10059,Female,21.0,57,Month-to-month,UPI,65.25,3719.25,10%,3,Yes
+C10060,Male,22.0,69,One year,UPI,42.17,2909.73,10%,1,No
+C10061,Female,65.0,66,Month-to-month,Cash,84.49,5576.34,0%,0,No
+C10062,Male,62.0,9,One year,Cash,83.11,,15%,1,No
+C10063,Female,41.0,55,One year,Card,32.64,1795.2,5%,0,No
+C10064,Male,56.0,61,One year,Card,87.48,5336.28,0%,0,No
+C10065,Female,41.0,50,One year,Cash,120.0,6000.0,20%,0,No
+C10066,Male,35.0,59,One year,Bank transfer,74.3,4383.7,0%,3,Yes
+C10067,Male,44.0,60,Month-to-month,Card,61.57,3694.2,0%,2,Yes
+C10068,Male,37.0,32,Month-to-month,Cash,66.45,2126.4,0%,3,No
+C10069,Female,68.0,3,Month-to-month,UPI,85.38,256.14,10%,0,No
+C10070,Male,43.0,33,Month-to-month,Card,26.73,882.09,0%,1,Yes
+C10071,Female,37.0,15,Month-to-month,Cash,74.11,1111.65,20%,3,Yes
+C10072,Male,51.0,9,Two year,UPI,60.24,542.16,10%,1,No
+C10073,Male,,9,Month-to-month,UPI,116.2,1045.8,5%,0,No
+C10074,Female,34.0,50,Month-to-month,Cash,65.65,3282.5,0%,2,No
+C10075,Female,76.0,36,Month-to-month,Bank transfer,111.7,4021.2,10%,3,Yes
+C10076,Male,46.0,39,Month-to-month,Bank transfer,42.41,,0%,1,Yes
+C10077,Male,,53,One year,UPI,84.68,4488.04,20%,1,Yes
+C10078,Male,77.0,39,One year,Card,77.99,3041.61,5%,2,No
+C10079,Female,44.0,45,One year,Card,48.27,2172.15,10%,0,Yes
+C10080,Female,30.0,7,One year,Cash,74.43,521.01,0%,0,Yes
+C10081,Male,64.0,61,Month-to-month,Card,100.31,6118.91,0%,2,No
+C10082,Female,18.0,32,Two year,UPI,61.91,1981.12,5%,2,No
+C10083,Male,46.0,12,Month-to-month,Bank transfer,27.7,332.4,0%,1,No
+C10084,Male,78.0,58,Month-to-month,Card,69.56,4034.48,15%,0,No
+C10085,Female,43.0,53,Month-to-month,UPI,47.44,2514.32,20%,1,No
+C10086,Female,60.0,4,One year,Cash,61.44,245.76,20%,1,No
+C10087,Male,50.0,14,Month-to-month,Bank transfer,67.96,951.44,5%,0,Yes
+C10088,Female,31.0,2,Month-to-month,Card,27.36,54.72,15%,0,No
+C10089,Male,37.0,20,Month-to-month,Card,29.61,592.2,10%,1,No
+C10090,Female,50.0,8,Month-to-month,Card,82.05,656.4,0%,0,No
+C10091,Male,24.0,51,One year,Cash,56.93,2903.43,0%,2,No
+C10092,Male,43.0,38,Month-to-month,Bank transfer,18.0,684.0,10%,0,No
+C10093,Male,43.0,70,Month-to-month,Bank transfer,89.62,6273.4,10%,1,Yes
+C10094,Female,69.0,54,Month-to-month,Card,76.81,4147.74,0%,1,No
+C10095,Female,25.0,44,One year,Bank transfer,52.15,2294.6,20%,2,No
+C10096,Male,70.0,37,Month-to-month,Cash,37.08,1371.96,15%,0,No
+C10097,Female,43.0,4,Month-to-month,Bank transfer,90.9,363.6,10%,0,Yes
+C10098,Female,58.0,5,Month-to-month,UPI,78.73,393.65,20%,1,Yes
+C10099,Male,52.0,44,Two year,Card,120.0,5280.0,20%,5,No
+C10100,Female,36.0,1,Two year,Card,80.5,80.5,20%,1,No
+C10101,Female,75.0,4,One year,UPI,79.69,318.76,5%,3,No
+C10102,Male,31.0,16,Month-to-month,Card,65.83,1053.28,20%,4,Yes
+C10103,Male,20.0,63,Two year,Bank transfer,90.42,5696.46,10%,2,Yes
+C10104,Male,,33,One year,Bank transfer,85.63,2825.79,15%,1,No
+C10105,Female,56.0,51,One year,Card,101.29,5165.79,20%,0,No
+C10106,Female,,30,Month-to-month,UPI,56.97,1709.1,0%,2,Yes
+C10107,Male,46.0,13,Month-to-month,Cash,59.11,,10%,1,No
+C10108,Male,19.0,27,Month-to-month,Card,58.02,1566.54,0%,3,Yes
+C10109,Male,19.0,7,Two year,Cash,89.77,628.39,5%,1,Yes
+C10110,Male,44.0,55,Month-to-month,UPI,107.46,5910.3,10%,2,No
+C10111,Male,,14,Month-to-month,,58.53,819.42,20%,1,No
+C10112,Male,75.0,27,Month-to-month,Card,59.38,1603.26,20%,1,No
+C10113,Female,25.0,70,One year,Cash,77.85,5449.5,5%,0,No
+C10114,Male,72.0,43,Month-to-month,Card,63.86,2745.98,5%,0,No
+C10115,Female,31.0,33,Two year,Cash,93.8,3095.4,10%,2,Yes
+C10116,Male,25.0,39,One year,,18.0,702.0,20%,2,No
+C10117,Male,,56,One year,Bank transfer,49.33,2762.48,20%,4,No
+C10118,Female,26.0,19,Month-to-month,Card,50.44,,5%,3,No
+C10119,Female,42.0,46,One year,UPI,18.0,828.0,0%,0,No
+C10120,Female,38.0,62,One year,,45.91,,15%,0,No
+C10121,Female,50.0,41,One year,UPI,47.12,1931.92,5%,2,Yes
+C10122,Male,51.0,32,Month-to-month,Cash,64.97,2079.04,0%,3,Yes
+C10123,Male,18.0,11,Month-to-month,Bank transfer,97.82,1076.02,0%,0,Yes
+C10124,Female,25.0,18,Month-to-month,Card,63.87,1149.66,10%,3,No
+C10125,Female,,68,Month-to-month,Card,44.23,3007.64,5%,1,No
+C10126,Female,30.0,39,Month-to-month,Card,68.58,2674.62,10%,0,No
+C10127,Female,23.0,22,Month-to-month,Card,96.23,2117.06,5%,2,Yes
+C10128,Male,37.0,30,Month-to-month,Card,45.6,1368.0,15%,3,No
+C10129,Male,52.0,42,One year,UPI,47.24,1984.08,15%,2,No
+C10130,Male,37.0,39,Month-to-month,Bank transfer,83.96,3274.44,10%,0,Yes
+C10131,Female,38.0,50,Two year,Cash,64.46,3223.0,0%,2,Yes
+C10132,Female,47.0,19,One year,Cash,86.19,1637.61,10%,3,Yes
+C10133,Male,52.0,47,Month-to-month,Cash,69.66,3274.02,15%,1,No
+C10134,Female,38.0,32,One year,UPI,87.54,2801.28,5%,2,Yes
+C10135,Female,31.0,67,Month-to-month,Bank transfer,44.12,2956.04,5%,2,No
+C10136,Male,43.0,12,Two year,,69.7,836.4,10%,2,No
+C10137,Male,19.0,11,Month-to-month,Card,64.73,712.03,5%,0,No
+C10138,Female,,33,One year,Bank transfer,39.6,1306.8,10%,2,No
+C10139,Female,76.0,37,Month-to-month,Bank transfer,30.91,1143.67,5%,0,No
+C10140,Male,42.0,50,Month-to-month,UPI,87.14,4357.0,5%,2,No
+C10141,Male,24.0,29,Month-to-month,UPI,61.23,1775.67,15%,0,Yes
+C10142,Male,61.0,65,Two year,Cash,44.44,2888.6,10%,0,No
+C10143,Female,25.0,34,One year,Cash,67.6,2298.4,10%,1,Yes
+C10144,Male,30.0,10,Month-to-month,Bank transfer,98.2,982.0,15%,4,Yes
+C10145,Female,27.0,9,Month-to-month,Cash,18.0,162.0,5%,3,No
+C10146,Male,72.0,70,Month-to-month,Card,32.58,2280.6,0%,1,No
+C10147,Male,78.0,10,Month-to-month,Cash,46.93,469.3,20%,3,No
+C10148,Male,53.0,68,Month-to-month,Card,106.53,7244.04,0%,1,Yes
+C10149,Female,56.0,20,Month-to-month,Cash,77.06,1541.2,10%,1,Yes
+C10150,Male,58.0,7,Two year,Bank transfer,89.18,624.26,5%,2,Yes
+C10151,Female,55.0,22,Two year,Cash,41.5,913.0,5%,0,No
+C10152,Male,51.0,44,Month-to-month,Card,42.01,1848.44,0%,1,No
+C10153,Female,79.0,31,One year,Bank transfer,81.2,2517.2,20%,3,No
+C10154,Male,63.0,56,Month-to-month,Cash,71.46,4001.76,10%,1,No
+C10155,Male,23.0,44,One year,Card,83.72,3683.68,5%,2,No
+C10156,Female,42.0,29,Month-to-month,Bank transfer,65.31,1893.99,15%,2,Yes
+C10157,Female,78.0,46,One year,Card,76.95,3539.7,0%,6,Yes
+C10158,Female,43.0,69,One year,Bank transfer,73.95,5102.55,10%,3,No
+C10159,Male,30.0,30,One year,Bank transfer,89.44,2683.2,10%,3,No
+C10160,Female,71.0,11,Month-to-month,UPI,90.18,991.98,10%,1,Yes
+C10161,Male,56.0,30,Two year,Bank transfer,29.5,885.0,0%,1,No
+C10162,Female,52.0,60,Month-to-month,Card,18.0,1080.0,20%,0,No
+C10163,Female,44.0,16,Month-to-month,Card,95.04,1520.64,5%,3,Yes
+C10164,Female,25.0,68,One year,Cash,99.69,6778.92,15%,0,No
+C10165,Female,41.0,42,Month-to-month,Cash,44.48,1868.16,15%,0,Yes
+C10166,Female,45.0,43,Two year,Card,23.5,1010.5,5%,0,No
+C10167,Female,75.0,23,Two year,Card,72.48,1667.04,0%,1,No
+C10168,Male,37.0,66,Month-to-month,Card,93.27,6155.82,5%,3,No
+C10169,Male,27.0,3,Two year,Cash,114.94,344.82,20%,0,Yes
+C10170,Female,44.0,22,Month-to-month,UPI,82.91,1824.02,20%,0,No
+C10171,Female,79.0,30,Month-to-month,Cash,60.71,1821.3,20%,0,Yes
+C10172,Female,47.0,34,Month-to-month,Bank transfer,47.67,1620.78,5%,0,No
+C10173,Female,41.0,34,Two year,UPI,70.29,2389.86,15%,3,No
+C10174,Male,59.0,11,Month-to-month,Card,62.52,687.72,0%,0,Yes
+C10175,Male,58.0,17,Month-to-month,UPI,44.62,758.54,15%,4,Yes
+C10176,Female,36.0,7,Month-to-month,UPI,120.0,840.0,10%,0,Yes
+C10177,Female,78.0,41,Two year,Bank transfer,114.63,4699.83,15%,1,No
+C10178,Male,54.0,25,Two year,UPI,98.4,2460.0,15%,3,Yes
+C10179,Male,21.0,41,One year,UPI,46.98,1926.18,20%,0,No
+C10180,Male,43.0,42,Two year,Bank transfer,91.38,3837.96,10%,1,Yes
+C10181,Male,75.0,50,Two year,Card,85.99,4299.5,5%,2,No
+C10182,Female,42.0,39,Month-to-month,Card,81.06,3161.34,10%,1,No
+C10183,Female,53.0,47,Month-to-month,Cash,101.24,4758.28,0%,1,No
+C10184,Female,,42,One year,Bank transfer,85.88,3606.96,0%,0,No
+C10185,Female,61.0,47,One year,Bank transfer,88.5,4159.5,10%,2,No
+C10186,Male,72.0,44,Month-to-month,UPI,85.92,3780.48,20%,2,No
+C10187,Male,27.0,23,Month-to-month,Bank transfer,78.52,1805.96,10%,1,Yes
+C10188,Male,50.0,18,One year,Bank transfer,25.41,457.38,15%,0,No
+C10189,Male,51.0,56,Month-to-month,UPI,72.09,4037.04,0%,1,Yes
+C10190,Female,27.0,25,Two year,UPI,56.1,1402.5,10%,1,No
+C10191,Male,59.0,39,Month-to-month,UPI,38.0,1482.0,15%,3,No
+C10192,Male,25.0,14,Month-to-month,Card,112.05,1568.7,5%,0,No
+C10193,Female,,31,Two year,Bank transfer,113.22,3509.82,0%,3,No
+C10194,Female,38.0,38,Month-to-month,Bank transfer,103.98,3951.24,0%,3,Yes
+C10195,Male,27.0,45,Month-to-month,UPI,76.38,3437.1,20%,3,No
+C10196,Male,68.0,38,One year,Card,103.77,3943.26,15%,2,No
+C10197,Female,33.0,26,Two year,Card,70.3,1827.8,5%,2,Yes
+C10198,Female,33.0,69,Month-to-month,Cash,75.07,5179.83,5%,1,No
+C10199,Female,70.0,37,Month-to-month,UPI,42.66,1578.42,0%,0,No
+C10200,Male,72.0,58,One year,Cash,79.92,4635.36,20%,3,Yes
+C10201,Male,20.0,53,Two year,Bank transfer,71.51,3790.03,0%,0,No
+C10202,Male,35.0,40,Month-to-month,Cash,37.43,1497.2,15%,1,Yes
+C10203,Female,61.0,63,Month-to-month,Bank transfer,68.72,4329.36,5%,0,No
+C10204,Female,66.0,10,Month-to-month,UPI,68.01,680.1,5%,1,No
+C10205,Female,79.0,66,Month-to-month,Card,114.94,7586.04,5%,3,Yes
+C10206,Female,,61,Month-to-month,Cash,92.36,5633.96,20%,1,No
+C10207,Female,18.0,36,One year,Bank transfer,70.29,2530.44,0%,0,No
+C10208,Male,72.0,53,Month-to-month,Cash,76.22,4039.66,5%,1,Yes
+C10209,Male,27.0,37,Month-to-month,Bank transfer,71.11,2631.07,5%,0,No
+C10210,Female,25.0,20,One year,Cash,64.93,1298.6,5%,2,No
+C10211,Male,59.0,57,One year,Bank transfer,42.94,2447.58,0%,4,No
+C10212,Male,55.0,18,Month-to-month,Card,66.22,1191.96,20%,1,No
+C10213,Male,21.0,23,Two year,Card,51.35,1181.05,5%,1,No
+C10214,Male,28.0,37,One year,UPI,38.74,1433.38,10%,1,No
+C10215,Female,54.0,60,One year,Card,82.78,4966.8,5%,1,No
+C10216,Female,33.0,28,Month-to-month,,79.78,2233.84,20%,1,No
+C10217,Female,60.0,36,Month-to-month,UPI,25.33,911.88,5%,0,No
+C10218,Male,43.0,3,Two year,,66.93,200.79,5%,1,No
+C10219,Male,54.0,9,Month-to-month,Card,94.89,854.01,5%,1,Yes
+C10220,Male,47.0,4,Month-to-month,UPI,96.48,385.92,5%,4,Yes
+C10221,Male,40.0,6,Month-to-month,UPI,95.65,,0%,5,Yes
+C10222,Female,39.0,62,One year,UPI,70.97,4400.14,15%,0,No
+C10223,Female,61.0,60,Two year,Cash,48.87,2932.2,0%,0,No
+C10224,Female,49.0,59,Month-to-month,Card,42.91,2531.69,5%,2,Yes
+C10225,Male,54.0,4,Two year,Bank transfer,78.62,314.48,5%,3,Yes
+C10226,Female,53.0,6,Month-to-month,Card,79.48,476.88,5%,1,Yes
+C10227,Male,30.0,20,One year,Cash,102.18,2043.6,15%,4,No
+C10228,Male,74.0,41,One year,UPI,97.5,3997.5,10%,1,Yes
+C10229,Female,52.0,24,Month-to-month,Card,66.69,1600.56,20%,2,Yes
+C10230,Male,62.0,35,Month-to-month,UPI,38.89,1361.15,5%,1,No
+C10231,Male,72.0,13,Month-to-month,Card,62.02,806.26,20%,0,No
+C10232,Female,75.0,52,Two year,Bank transfer,75.43,3922.36,0%,0,No
+C10233,Male,59.0,23,One year,UPI,64.95,1493.85,10%,0,No
+C10234,Female,66.0,5,Two year,UPI,55.55,277.75,15%,3,No
+C10235,Male,47.0,53,Two year,Cash,76.32,4044.96,10%,0,No
+C10236,Female,63.0,65,Month-to-month,UPI,57.4,3731.0,20%,0,No
+C10237,Male,37.0,2,One year,Cash,54.3,108.6,5%,1,No
+C10238,Male,62.0,32,Month-to-month,UPI,77.79,2489.28,0%,1,No
+C10239,Female,23.0,59,Month-to-month,Card,59.95,3537.05,15%,2,Yes
+C10240,Male,74.0,51,Two year,Card,76.1,3881.1,0%,2,No
+C10241,Female,33.0,61,One year,Cash,76.83,4686.63,15%,1,No
+C10242,Male,58.0,30,Month-to-month,Card,41.51,1245.3,15%,1,No
+C10243,Female,18.0,27,Month-to-month,,57.97,1565.19,20%,3,No
+C10244,Female,27.0,51,One year,Card,105.94,5402.94,10%,0,No
+C10245,Male,79.0,11,Two year,Bank transfer,40.95,450.45,20%,2,No
+C10246,Male,69.0,17,One year,UPI,18.0,306.0,0%,0,No
+C10247,Female,31.0,43,Month-to-month,Card,23.45,1008.35,10%,2,No
+C10248,Female,26.0,48,Month-to-month,Bank transfer,70.73,3395.04,0%,2,No
+C10249,Male,68.0,9,Month-to-month,Cash,70.77,636.93,15%,0,No
+C10250,Male,79.0,37,One year,Card,67.06,2481.22,15%,0,No
+C10251,Female,28.0,26,Two year,Card,100.35,2609.1,20%,1,No
+C10252,Female,59.0,36,Month-to-month,Bank transfer,18.0,648.0,15%,4,No
+C10253,Male,35.0,69,Month-to-month,Cash,79.9,5513.1,5%,2,No
+C10254,Male,64.0,6,Month-to-month,Bank transfer,109.04,654.24,0%,2,Yes
+C10255,Female,43.0,71,One year,UPI,41.81,2968.51,20%,1,No
+C10256,Male,25.0,32,Two year,Card,60.5,1936.0,10%,0,No
+C10257,Male,,55,Month-to-month,UPI,51.18,2814.9,0%,1,Yes
+C10258,Female,51.0,31,Month-to-month,Card,47.64,1476.84,20%,3,Yes
+C10259,Male,67.0,23,One year,UPI,61.84,1422.32,20%,1,No
+C10260,Female,19.0,55,Month-to-month,Card,105.69,5812.95,10%,0,No
+C10261,Male,77.0,49,Two year,Cash,115.93,5680.57,15%,2,No
+C10262,Female,58.0,11,Month-to-month,Bank transfer,61.6,677.6,0%,2,Yes
+C10263,Male,72.0,51,Month-to-month,Card,117.63,5999.13,0%,0,Yes
+C10264,Female,75.0,54,Two year,Bank transfer,70.89,3828.06,5%,2,Yes
+C10265,Male,27.0,28,Month-to-month,Card,113.84,3187.52,15%,3,Yes
+C10266,Male,,66,Month-to-month,Card,67.67,4466.22,0%,0,No
+C10267,Female,66.0,46,Month-to-month,UPI,73.28,3370.88,0%,2,Yes
+C10268,Female,29.0,24,Month-to-month,Bank transfer,79.14,1899.36,15%,1,No
+C10269,Female,,1,Month-to-month,Bank transfer,120.0,120.0,15%,4,Yes
+C10270,Male,47.0,48,Month-to-month,Cash,91.28,4381.44,15%,4,Yes
+C10271,Male,74.0,15,Month-to-month,Card,52.32,784.8,15%,0,No
+C10272,Female,67.0,54,Month-to-month,Bank transfer,94.22,5087.88,20%,1,No
+C10273,Female,50.0,38,One year,Card,60.95,2316.1,15%,2,No
+C10274,Male,30.0,34,One year,Bank transfer,57.76,1963.84,10%,2,Yes
+C10275,Female,38.0,12,Month-to-month,,92.72,1112.64,20%,3,No
+C10276,Female,60.0,51,Month-to-month,Card,70.78,3609.78,5%,5,No
+C10277,Female,27.0,12,Month-to-month,Card,76.96,,0%,3,Yes
+C10278,Female,50.0,30,Two year,Cash,70.35,2110.5,15%,2,No
+C10279,Female,18.0,60,Two year,Card,78.41,4704.6,5%,4,Yes
+C10280,Female,38.0,66,Month-to-month,Cash,80.62,5320.92,20%,2,No
+C10281,Female,33.0,71,Month-to-month,Cash,21.58,1532.18,10%,2,No
+C10282,Female,60.0,69,Month-to-month,Bank transfer,86.66,5979.54,20%,0,Yes
+C10283,Female,74.0,40,Month-to-month,Bank transfer,45.45,1818.0,0%,2,No
+C10284,Male,27.0,15,One year,Cash,33.94,509.1,15%,0,No
+C10285,Female,67.0,60,Month-to-month,Cash,68.54,4112.4,10%,2,No
+C10286,Female,58.0,57,Month-to-month,Card,72.1,4109.7,10%,2,Yes
+C10287,Female,78.0,71,Month-to-month,Cash,52.66,3738.86,5%,1,Yes
+C10288,Female,74.0,47,Month-to-month,Cash,90.78,4266.66,20%,3,No
+C10289,Male,24.0,11,Month-to-month,Card,36.45,400.95,5%,2,No
+C10290,Female,64.0,36,Two year,Card,59.83,2153.88,20%,1,No
+C10291,Male,54.0,32,Month-to-month,UPI,55.38,1772.16,10%,4,Yes
+C10292,Male,25.0,60,Two year,Card,68.84,4130.4,0%,1,No
+C10293,Male,,28,Month-to-month,UPI,76.97,2155.16,20%,1,No
+C10294,Female,75.0,24,Two year,Card,44.8,1075.2,0%,3,Yes
+C10295,Female,51.0,6,Two year,UPI,88.11,528.66,5%,0,Yes
+C10296,Female,38.0,60,Two year,Card,71.58,4294.8,20%,4,No
+C10297,Male,37.0,54,Two year,Card,22.7,1225.8,20%,0,No
+C10298,Male,69.0,3,One year,Card,21.04,63.12,20%,0,No
+C10299,Female,35.0,31,One year,Card,69.69,2160.39,10%,0,No
+C10300,Male,27.0,35,One year,UPI,64.48,2256.8,15%,0,No
+C10301,Female,53.0,34,Month-to-month,Card,67.41,2291.94,5%,1,Yes
+C10302,Female,79.0,66,Month-to-month,Cash,69.3,4573.8,15%,0,No
+C10303,Female,29.0,11,Month-to-month,UPI,75.64,832.04,10%,4,Yes
+C10304,Male,33.0,22,Two year,Bank transfer,93.69,2061.18,0%,3,Yes
+C10305,Male,47.0,13,Month-to-month,,42.22,548.86,10%,1,No
+C10306,Male,30.0,18,Month-to-month,UPI,40.7,732.6,10%,0,No
+C10307,Female,58.0,65,One year,UPI,42.67,2773.55,5%,1,No
+C10308,Male,,67,Month-to-month,Card,77.22,5173.74,5%,0,No
+C10309,Female,25.0,4,Month-to-month,UPI,101.12,404.48,10%,1,No
+C10310,Male,34.0,45,Month-to-month,UPI,59.22,2664.9,0%,2,No
+C10311,Male,,17,Month-to-month,Cash,18.0,306.0,0%,0,No
+C10312,Male,75.0,14,Month-to-month,Bank transfer,27.4,383.6,15%,2,No
+C10313,Female,49.0,21,Month-to-month,UPI,49.17,1032.57,5%,2,No
+C10314,Female,42.0,14,Month-to-month,Bank transfer,56.06,784.84,15%,1,No
+C10315,Male,68.0,35,Month-to-month,Card,59.79,,10%,2,Yes
+C10316,Female,,71,Month-to-month,Card,70.96,5038.16,10%,1,No
+C10317,Female,58.0,42,One year,Cash,62.21,2612.82,10%,3,No
+C10318,Female,,52,Month-to-month,,96.23,5003.96,10%,1,No
+C10319,Female,62.0,36,Two year,Bank transfer,53.1,1911.6,20%,0,No
+C10320,Male,31.0,1,Two year,UPI,48.44,48.44,20%,0,Yes
+C10321,Male,62.0,6,Month-to-month,Card,81.97,491.82,5%,2,Yes
+C10322,Female,55.0,20,Month-to-month,Card,31.61,632.2,15%,3,No
+C10323,Male,72.0,18,Month-to-month,UPI,79.74,1435.32,20%,3,Yes
+C10324,Male,28.0,60,Two year,UPI,72.56,4353.6,0%,3,No
+C10325,Male,56.0,60,One year,Cash,66.31,3978.6,15%,3,No
+C10326,Female,69.0,61,Two year,Cash,109.71,6692.31,10%,2,No
+C10327,Male,35.0,46,Month-to-month,Bank transfer,54.44,2504.24,20%,0,No
+C10328,Male,64.0,40,One year,Cash,120.0,4800.0,10%,0,No
+C10329,Female,24.0,47,Month-to-month,Bank transfer,64.36,3024.92,20%,0,No
+C10330,Male,62.0,29,One year,Cash,38.07,1104.03,0%,0,No
+C10331,Male,55.0,48,Month-to-month,Card,71.75,3444.0,0%,3,Yes
+C10332,Male,29.0,57,One year,Card,43.09,2456.13,20%,1,No
+C10333,Male,22.0,55,Two year,Card,51.21,2816.55,10%,1,No
+C10334,Female,64.0,44,Month-to-month,Cash,79.93,3516.92,10%,1,No
+C10335,Female,32.0,5,One year,Card,83.89,419.45,0%,2,No
+C10336,Male,48.0,52,Month-to-month,Cash,54.45,2831.4,5%,1,No
+C10337,Female,21.0,27,One year,UPI,94.69,2556.63,20%,4,No
+C10338,Female,77.0,53,Month-to-month,Card,98.94,5243.82,5%,1,Yes
+C10339,Female,52.0,39,Two year,Cash,105.91,4130.49,10%,1,No
+C10340,Female,75.0,63,Month-to-month,Card,83.24,5244.12,5%,6,Yes
+C10341,Female,27.0,25,Two year,Card,104.09,2602.25,5%,2,Yes
+C10342,Male,30.0,67,Two year,UPI,22.98,1539.66,0%,5,No
+C10343,Male,55.0,60,One year,Bank transfer,62.05,3723.0,20%,1,No
+C10344,Female,55.0,24,One year,Bank transfer,48.32,1159.68,20%,2,No
+C10345,Female,67.0,35,One year,,72.98,2554.3,0%,2,No
+C10346,Female,75.0,38,Two year,UPI,55.71,2116.98,5%,1,No
+C10347,Male,68.0,55,Month-to-month,Card,65.85,3621.75,10%,0,No
+C10348,Male,26.0,49,One year,Card,117.05,5735.45,5%,2,Yes
+C10349,Female,37.0,61,Month-to-month,UPI,65.76,4011.36,15%,2,Yes
+C10350,Male,74.0,27,One year,,80.34,2169.18,5%,1,No
+C10351,Female,52.0,36,Month-to-month,UPI,64.19,2310.84,0%,1,No
+C10352,Female,71.0,31,One year,Card,71.89,2228.59,5%,0,Yes
+C10353,Female,52.0,65,One year,UPI,70.15,4559.75,10%,0,No
+C10354,Male,21.0,22,Month-to-month,Cash,81.21,1786.62,0%,1,No
+C10355,Female,47.0,42,Month-to-month,,99.13,4163.46,20%,1,No
+C10356,Female,69.0,9,One year,Bank transfer,111.18,1000.62,0%,2,Yes
+C10357,Female,58.0,61,One year,UPI,77.74,4742.14,0%,0,No
+C10358,Female,26.0,28,Month-to-month,UPI,84.74,2372.72,10%,2,No
+C10359,Male,31.0,25,One year,Card,41.23,1030.75,10%,0,No
+C10360,Female,70.0,42,Two year,UPI,67.8,2847.6,5%,2,Yes
+C10361,Female,78.0,36,Month-to-month,Card,93.51,3366.36,5%,0,No
+C10362,Female,64.0,61,Month-to-month,UPI,91.65,5590.65,0%,4,Yes
+C10363,Female,24.0,38,Month-to-month,Cash,75.29,2861.02,15%,1,No
+C10364,Male,56.0,37,One year,UPI,92.16,3409.92,5%,1,Yes
+C10365,Female,69.0,8,Month-to-month,Cash,82.27,658.16,0%,0,Yes
+C10366,Male,57.0,2,One year,Bank transfer,100.01,200.02,5%,2,Yes
+C10367,Male,54.0,29,One year,Cash,77.23,2239.67,20%,2,No
+C10368,Female,46.0,71,Month-to-month,Cash,61.11,4338.81,5%,3,No
+C10369,Male,33.0,66,Two year,Cash,78.4,5174.4,20%,2,No
+C10370,Male,35.0,45,One year,UPI,18.0,810.0,5%,0,No
+C10371,Female,64.0,45,Month-to-month,UPI,79.57,3580.65,0%,1,Yes
+C10372,Female,22.0,28,Month-to-month,UPI,18.0,504.0,5%,1,No
+C10373,Male,23.0,13,Month-to-month,Cash,26.91,349.83,5%,2,No
+C10374,Male,42.0,1,Month-to-month,Cash,81.29,81.29,0%,1,Yes
+C10375,Male,66.0,25,Month-to-month,Bank transfer,81.94,2048.5,10%,2,Yes
+C10376,Female,58.0,23,Two year,Card,40.94,941.62,5%,5,Yes
+C10377,Male,54.0,14,Month-to-month,Card,52.2,730.8,15%,3,No
+C10378,Female,51.0,19,Month-to-month,Card,104.26,1980.94,10%,1,Yes
+C10379,Female,24.0,2,One year,Card,57.9,115.8,10%,1,No
+C10380,Female,38.0,44,One year,Card,120.0,5280.0,10%,3,No
+C10381,Male,22.0,66,Two year,Card,69.95,4616.7,0%,2,No
+C10382,Female,65.0,50,One year,Cash,80.2,4010.0,15%,1,No
+C10383,Male,64.0,32,Month-to-month,Card,110.42,3533.44,0%,0,No
+C10384,Male,34.0,30,Month-to-month,UPI,73.28,2198.4,15%,3,Yes
+C10385,Male,,22,Two year,Bank transfer,44.94,988.68,20%,3,No
+C10386,Male,37.0,11,One year,Card,67.26,739.86,15%,2,Yes
+C10387,Female,73.0,43,Two year,UPI,69.11,2971.73,10%,2,No
+C10388,Male,48.0,41,Month-to-month,Cash,35.88,1471.08,5%,0,No
+C10389,Female,65.0,1,Two year,Cash,63.6,63.6,20%,2,Yes
+C10390,Male,,30,One year,Cash,51.45,1543.5,5%,2,No
+C10391,Male,61.0,20,Month-to-month,UPI,93.11,1862.2,10%,2,Yes
+C10392,Male,50.0,13,One year,UPI,70.87,921.31,15%,4,No
+C10393,Male,35.0,50,One year,,62.93,3146.5,20%,2,No
+C10394,Male,72.0,38,Month-to-month,Cash,67.35,2559.3,20%,0,No
+C10395,Female,61.0,45,Month-to-month,UPI,75.58,3401.1,0%,1,No
+C10396,Female,65.0,51,Two year,Bank transfer,85.42,4356.42,20%,1,No
+C10397,Male,76.0,70,Month-to-month,Bank transfer,45.01,3150.7,0%,1,No
+C10398,Female,33.0,57,Month-to-month,UPI,43.96,2505.72,10%,1,No
+C10399,Female,23.0,45,Month-to-month,Card,97.62,4392.9,20%,0,No
