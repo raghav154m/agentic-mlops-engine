@@ -23,7 +23,7 @@ class FakeCoder:
     """Writes the reference pipeline, but broken on the first try so the debugger has to fix it."""
     def generate_code(self, dataset_path, target_column, problem_type, profile, strategy):
         ids = [c for c, i in profile["columns"].items() if i.get("is_identifier")]
-        code = bench.REFERENCE_PIPELINE.format(dataset_path=dataset_path, target=target_column, drop=ids)
+        code = bench.REFERENCE_PIPELINE.format(target=target_column, drop=ids)
         return code.replace("df[TARGET]", "df[TARGET.upper()]")
 
     def save_script(self, code, output_path):
@@ -64,6 +64,7 @@ def test_full_benchmark_run_produces_every_output(offline):
         assert row["retries"] == 1 and row["first_try"] is False  # rescued by the debugger
         assert row["agent_score"] is not None and row["reference_score"] is not None
         assert row["beats_baseline"] is True
+        assert row["attempt_errors"] and "KeyError" in row["attempt_errors"][0]
     assert rows[0]["task"] == "classification" and rows[1]["task"] == "regression"
 
     summary = (out / "summary.md").read_text()
@@ -104,6 +105,18 @@ def test_summary_counts():
     s = bench.summarize(rows)
     assert (s["datasets"], s["skipped_errors"], s["success"], s["first_try"]) == (4, 1, 3, 2)
     assert (s["vs_reference_wins"], s["vs_reference_ties"], s["vs_reference_losses"]) == (1, 1, 1)
+
+
+def test_leak_check_is_reported(offline, monkeypatch):
+    """A dataset with known leaky columns: the reference drops them; the agent is checked for doing so."""
+    leaky_spec = datasets.DatasetSpec("leaky_churn", "local", "classification", "sample_dataset.csv",
+                                      target="churn", leaky_columns=("support_calls",))
+    monkeypatch.setitem(bench.BY_NAME, "leaky_churn", leaky_spec)
+    out = bench.main(["--only", "leaky_churn", "--pause", "0"])
+    row = json.loads((out / "results.jsonl").read_text())
+    assert row["leaky_columns_dropped"] is False  # the fake strategy drops nothing
+    assert "support_calls" in (out / "reference" / "leaky_churn" / "pipeline.py").read_text()
+    assert "Dropped columns that leak the target" in (out / "summary.md").read_text()
 
 
 def test_row_cap_keeps_class_balance():

@@ -28,6 +28,9 @@ class DatasetSpec:
     ref: str = ""                  # sklearn loader name, OpenML data id, or local file name
     target: Optional[str] = None   # only needed for local files
     note: str = ""
+    # Columns that give the answer away. The reference pipeline drops them so the comparison is
+    # fair, and the benchmark checks whether the agent's strategy dropped them too.
+    leaky_columns: tuple[str, ...] = ()
 
 
 DATASETS = [
@@ -37,7 +40,8 @@ DATASETS = [
     DatasetSpec("breast_cancer", "sklearn", "classification", "load_breast_cancer", note="30 numeric features"),
     DatasetSpec("diabetes_progression", "sklearn", "regression", "load_diabetes", note="small, noisy"),
     # OpenML (ids checked against openml.org; target = the dataset's default target)
-    DatasetSpec("titanic", "openml", "classification", "40945", note="leaky columns (boat, body), free text"),
+    DatasetSpec("titanic", "openml", "classification", "40945", note="leaky columns (boat, body), free text",
+                leaky_columns=("boat", "body")),
     DatasetSpec("credit_g", "openml", "classification", "31", note="credit risk, many categoricals"),
     DatasetSpec("pima_diabetes", "openml", "classification", "37", note="zeros used as missing values"),
     DatasetSpec("blood_transfusion", "openml", "classification", "1464", note="imbalanced"),

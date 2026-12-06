@@ -16,11 +16,16 @@ written as it goes), results.csv, summary.md and chart.png.
 import argparse
 import contextlib
 import json
+import os
 import time
 import traceback
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
+
+# Benchmark tables are bigger than the samples: give each evaluation up to 10 minutes
+# unless SANDBOX_TIMEOUT says otherwise. Must be set before runner.sandbox is imported.
+os.environ.setdefault("SANDBOX_TIMEOUT", "600")
 
 from benchmark.datasets import BY_NAME, DATASETS, DEFAULT_MAX_ROWS, DatasetSpec, prepare
 from profiler.dataset_profiler import DatasetProfiler
@@ -30,7 +35,7 @@ RESULTS_DIR = Path("benchmark") / "results"
 REFERENCE_MODELS = {"classification": "RandomForestClassifier", "regression": "RandomForestRegressor"}
 TIE_MARGIN = 0.005
 
-# Generic pipeline.py used as the no-LLM reference: drop IDs, impute, scale, one-hot.
+# Generic pipeline.py used as the no-LLM reference: drop IDs (and known leaky columns), impute, scale, one-hot.
 REFERENCE_PIPELINE = '''
 import numpy as np
 import pandas as pd
@@ -39,13 +44,12 @@ from sklearn.impute import SimpleImputer
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-DATASET_PATH = r"{dataset_path}"
 TARGET = "{target}"
 DROP = {drop}
 
 
-def load_data():
-    df = pd.read_csv(DATASET_PATH)
+def load_data(dataset_path):
+    df = pd.read_csv(dataset_path)
     X = df.drop(columns=[TARGET] + DROP)
     return X, df[TARGET]
 
@@ -76,9 +80,7 @@ def is_infrastructure_error(message: str) -> bool:
 
 def run_reference(csv_path: Path, target: str, problem_type: str, identifiers: list[str], out_dir: Path) -> dict:
     out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "pipeline.py").write_text(
-        REFERENCE_PIPELINE.format(dataset_path=csv_path.resolve(), target=target, drop=identifiers), encoding="utf-8"
-    )
+    (out_dir / "pipeline.py").write_text(REFERENCE_PIPELINE.format(target=target, drop=identifiers), encoding="utf-8")
     ok, _, stderr, metrics = run_pipeline(
         str(out_dir), problem_type, [REFERENCE_MODELS[problem_type]], dataset_path=str(csv_path.resolve())
     )
@@ -103,6 +105,7 @@ def run_agent(csv_path: Path, target: str, log_path: Path) -> dict:
     retries = final.get("retry_count", 0)
     result = {
         "retries": retries,
+        "attempt_errors": [last_line(a.get("error", "")) for a in final.get("attempt_history", [])],
         "run_dir": final.get("run_dir"),
         "candidates": [c["algorithm"] for c in final.get("strategy", {}).get("candidate_models", [])],
         "dropped_columns": final.get("strategy", {}).get("columns_to_drop", []),
@@ -134,6 +137,7 @@ def benchmark_one(spec: DatasetSpec, out_dir: Path, max_rows: int) -> dict:
     profile = DatasetProfiler(str(csv_path)).generate_profile(target_column=target)
     problem_type = profile["target"]["problem_type"]
     identifiers = [c for c, info in profile["columns"].items() if info.get("is_identifier")]
+    leaky = [c for c in spec.leaky_columns if c in profile["columns"]]
     row.update({
         "target": target,
         "task": problem_type,
@@ -142,8 +146,10 @@ def benchmark_one(spec: DatasetSpec, out_dir: Path, max_rows: int) -> dict:
         "columns": profile["dataset_shape"]["columns"] - 1,
     })
 
-    row.update(run_reference(csv_path, target, problem_type, identifiers, out_dir / "reference" / spec.name))
+    row.update(run_reference(csv_path, target, problem_type, identifiers + leaky, out_dir / "reference" / spec.name))
     row.update(run_agent(csv_path, target, out_dir / "logs" / f"{spec.name}.log"))
+    if leaky and row.get("status") == "success":
+        row["leaky_columns_dropped"] = all(c in row.get("dropped_columns", []) for c in leaky)
     if row.get("agent_score") is not None and row.get("reference_score") is not None:
         row["agent_minus_reference"] = round(row["agent_score"] - row["reference_score"], 4)
     row["seconds"] = round(time.time() - started, 1)
@@ -175,6 +181,8 @@ def summarize(rows: list[dict]) -> dict:
         "vs_reference_ties": sum(1 for r in compared if abs(r["agent_minus_reference"]) <= TIE_MARGIN),
         "vs_reference_losses": sum(1 for r in compared if r["agent_minus_reference"] < -TIE_MARGIN),
         "compared": len(compared),
+        "leak_checks": sum(1 for r in success if "leaky_columns_dropped" in r),
+        "leaks_avoided": sum(1 for r in success if r.get("leaky_columns_dropped")),
     }
 
 
@@ -201,6 +209,11 @@ def write_summary(rows: list[dict], out_dir: Path) -> str:
         f"| Better than the no-LLM RandomForest reference (by > {TIE_MARGIN}) | {pct(s['vs_reference_wins'], s['compared'])} |",
         f"| Tied with the reference | {pct(s['vs_reference_ties'], s['compared'])} |",
         f"| Worse than the reference | {pct(s['vs_reference_losses'], s['compared'])} |",
+    ]
+    if s["leak_checks"]:
+        lines.append(f"| Dropped columns that leak the target (e.g. Titanic's `boat`, `body`) "
+                     f"| {pct(s['leaks_avoided'], s['leak_checks'])} |")
+    lines += [
         "",
         "| Dataset | Task | Rows | Status | Retries | Selected model | Agent | Reference | Baseline | Agent − ref |",
         "|---|---|---|---|---|---|---|---|---|---|",
