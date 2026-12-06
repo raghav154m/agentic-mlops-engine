@@ -1,0 +1,6 @@
+# Only what generated pipelines and the evaluation harness need.
+# No LLM libraries and no secrets ever go into the sandbox image.
+pandas>=2.0
+numpy>=1.24
+scikit-learn>=1.3
+joblib>=1.3
