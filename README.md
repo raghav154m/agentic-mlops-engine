@@ -4,7 +4,7 @@
 
 A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, compares several models against a baseline with nested cross-validation, and repairs the code itself when it crashes.
 
-> **Status:** under active development. See [Roadmap](#roadmap) for what's planned.
+**[Try the live demo](https://raghav154m-agentic-mlops-engine-app-oxkpix.streamlit.app/)**: runs on the sample datasets with your own free [Groq API key](https://console.groq.com/keys), which is used only for that run and never stored.
 
 ## How it works
 
@@ -155,7 +155,7 @@ Each run writes to its own folder, `runs/<date>-<time>-<id>/`:
 
 ## Deploying the app
 
-The app can run on [Streamlit Community Cloud](https://streamlit.io/cloud) (free):
+The [live demo](https://raghav154m-agentic-mlops-engine-app-oxkpix.streamlit.app/) runs on [Streamlit Community Cloud](https://streamlit.io/cloud) (free). To deploy your own copy:
 
 1. Sign in at share.streamlit.io with GitHub and choose **Create app**.
 2. Pick this repository, branch `main`, main file `app.py`, and Python 3.11 under **Advanced settings**.
