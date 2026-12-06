@@ -33,16 +33,12 @@ from runner.sandbox import run_pipeline
 
 RESULTS_DIR = Path("benchmark") / "results"
 REFERENCE_MODELS = {"classification": "RandomForestClassifier", "regression": "RandomForestRegressor"}
-TIE_MARGIN = 0.005
+TIE_MARGIN = 0.01  # differences this small are within fold-to-fold noise
 
-# Generic pipeline.py used as the no-LLM reference: drop IDs (and known leaky columns), impute, scale, one-hot.
+# Generic pipeline.py used as the no-LLM reference: drop IDs (and known leaky columns) and nothing else.
+# The harness then applies its default preprocessing (median imputation, standard scaling, one-hot).
 REFERENCE_PIPELINE = '''
-import numpy as np
 import pandas as pd
-from sklearn.compose import ColumnTransformer, make_column_selector
-from sklearn.impute import SimpleImputer
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 TARGET = "{target}"
 DROP = {drop}
@@ -52,18 +48,6 @@ def load_data(dataset_path):
     df = pd.read_csv(dataset_path)
     X = df.drop(columns=[TARGET] + DROP)
     return X, df[TARGET]
-
-
-def build_preprocessor():
-    numeric = Pipeline([("impute", SimpleImputer(strategy="median")), ("scale", StandardScaler())])
-    categorical = Pipeline([
-        ("impute", SimpleImputer(strategy="most_frequent")),
-        ("encode", OneHotEncoder(handle_unknown="infrequent_if_exist", max_categories=20, sparse_output=False)),
-    ])
-    return ColumnTransformer([
-        ("num", numeric, make_column_selector(dtype_include=np.number)),
-        ("cat", categorical, make_column_selector(dtype_exclude=np.number)),
-    ])
 '''
 
 
@@ -123,6 +107,7 @@ def run_agent(csv_path: Path, target: str, log_path: Path) -> dict:
         "agent_score": m["model"][primary],
         "baseline_score": m["baseline"][primary],
         "beats_baseline": m["beats_baseline"],
+        "eval_seconds": m.get("seconds", {}).get("total"),
     }
 
 

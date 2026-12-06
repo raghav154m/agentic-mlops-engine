@@ -25,7 +25,7 @@ flowchart TD
 | Profiler | `profiler/dataset_profiler.py` | Column types, missing values, numeric ranges and skew, likely ID columns. Decides classification vs. regression in code from the target column |
 | Strategy agent | `agents/strategy_agent.py`, `agents/schemas.py` | Returns a `Strategy` (Pydantic): columns to drop, text-to-number columns, imputation, scaling, encoding, row-wise features and 2–3 candidate models. It is checked against the dataset; if it's invalid the LLM gets one retry with the problems listed, then the run stops with a clear error |
 | Review (optional) | `workflow/graph.py` | With `--review`, the run pauses (LangGraph `interrupt` + checkpointer) so you can approve the strategy or reject it with feedback for a new one |
-| Coder agent | `agents/code_generator.py` | Writes `pipeline.py` following the strategy: `load_data(dataset_path)` (cleaning and features; the harness passes the path, so the LLM never writes one) and `build_preprocessor()` (imputation, scaling, encoding) |
+| Coder agent | `agents/code_generator.py` | Writes `pipeline.py` with one function, `load_data(dataset_path)`: the cleaning and features from the strategy. The harness passes the path, so the LLM never writes one |
 | Sandbox runner | `runner/sandbox.py`, `runner/harness.py` | Runs a fixed evaluation harness on `pipeline.py` inside a locked-down Docker container. The harness builds each candidate model, compares them, picks the best and saves it |
 | Debugger agent | `agents/debugger_agent.py` | Rewrites `pipeline.py` from the error, the strategy and the list of fixes that already failed; up to 3 retries |
 | Exporter | `exporter/report_generator.py` | PDF with the honest metrics vs. the baseline, the candidate comparison and the strategy |
@@ -34,7 +34,7 @@ flowchart TD
 
 ### Why a fixed harness?
 
-The LLM never builds the models or computes its own metrics. It only writes the data loading and the preprocessing; `runner/harness.py`, which the LLM cannot change, builds the candidate models the strategy chose (with fixed settings, `class_weight="balanced"` where supported), runs the cross-validation, scores and saves. That keeps every run's numbers comparable and free of leakage, and it means a run only counts as successful if a model was actually trained and saved.
+The LLM writes code only where judgment is needed: cleaning the data and computing features in `load_data`. Everything that follows mechanically from the strategy is built by `runner/harness.py`, which the LLM cannot change: the preprocessor (imputation, scaling and encoding as the strategy chose), the candidate models (fixed settings, `class_weight="balanced"` where supported), the cross-validation, the scoring and the saving. An earlier version had the LLM write the preprocessing code too; in the benchmark it sometimes got the scikit-learn plumbing wrong in ways the debugger couldn't fix, though the decisions were already made. That keeps every run's numbers comparable and free of leakage, and it means a run only counts as successful if a model was actually trained and saved.
 
 ### The sandbox
 
