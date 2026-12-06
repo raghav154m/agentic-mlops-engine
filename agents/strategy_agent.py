@@ -35,9 +35,9 @@ def compact_profile(profile: dict) -> dict:
 
 
 class StrategyAgent:
-    def __init__(self, llm: Optional[Runnable] = None):
+    def __init__(self, llm: Optional[Runnable] = None, api_key: Optional[str] = None):
         # The LLM returns a validated Strategy instance, not free text.
-        self.llm = llm or get_llm(temperature=0.0, structured_output=Strategy)
+        self.llm = llm or get_llm(temperature=0.0, structured_output=Strategy, api_key=api_key)
         self.prompt_template = ChatPromptTemplate.from_messages([
             ("system", """You are an expert data scientist planning a scikit-learn pipeline for a {problem_type} task.
 The target column is '{target_column}'. The problem type is already decided; do not question it.
