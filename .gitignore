@@ -13,6 +13,7 @@ __pycache__/
 
 # Runtime outputs (generated on every run)
 sandbox_workspace/
+runs/
 artifacts/
 
 # Data and model files (the bundled sample dataset is kept)

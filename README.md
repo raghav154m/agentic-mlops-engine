@@ -1,6 +1,6 @@
 # Agentic MLOps Engine
 
-A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, runs it, and repairs the code itself when it crashes.
+A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, evaluates it against a baseline, and repairs the code itself when it crashes.
 
 > **Status:** under active development. See [Roadmap](#roadmap) for what's planned.
 
@@ -12,24 +12,30 @@ flowchart TD
     B --> C[Strategy agent<br/>LLM plans cleaning, features, model]
     C --> D[Coder agent<br/>LLM writes a scikit-learn script]
     D --> E[Sandbox runner<br/>runs the script with a timeout]
-    E -- crashed, retries left --> F[Debugger agent<br/>LLM fixes code from the traceback]
+    E -- failed, retries left --> F[Debugger agent<br/>LLM fixes code from the traceback<br/>and earlier failed attempts]
     F --> E
-    E -- succeeded --> G[Exporter<br/>pipeline.py + PDF report]
-    E -- crashed 3 times --> H[Stop and show the error]
+    E -- succeeded --> G[Exporter<br/>PDF report]
+    E -- failed 3 retries --> H[Stop and show the error]
 ```
 
 | Step | File | What it does |
 |---|---|---|
-| Profiler | `profiler/dataset_profiler.py` | Column types, unique counts, missing values, numeric ranges, likely ID columns |
-| Strategy agent | `agents/strategy_agent.py` | Returns a JSON plan: problem type, cleaning steps, feature engineering, model |
-| Coder agent | `agents/code_generator.py` | Writes a complete script using `Pipeline`, `ColumnTransformer` and cross-validation |
-| Sandbox runner | `runner/sandbox.py` | Runs the script in a separate Python process with a 45-second timeout and captures its output |
-| Debugger agent | `agents/debugger_agent.py` | Rewrites the script from the error traceback; up to 3 retries |
-| Exporter | `exporter/report_generator.py` | Saves the working script and a PDF summary to `artifacts/` |
+| Profiler | `profiler/dataset_profiler.py` | Column types, missing values, numeric ranges and skew, likely ID columns. Decides classification vs. regression in code from the target column |
+| Strategy agent | `agents/strategy_agent.py` | Returns a JSON plan: cleaning steps, feature engineering, model |
+| Coder agent | `agents/code_generator.py` | Writes `pipeline.py` with two functions: `load_data()` and `build_pipeline()` |
+| Sandbox runner | `runner/sandbox.py`, `runner/harness.py` | Checks the code, then runs a fixed evaluation harness on it in a separate process. The harness runs cross-validation, scores a baseline the same way, saves the model and writes `metrics.json` |
+| Debugger agent | `agents/debugger_agent.py` | Rewrites `pipeline.py` from the error and the list of fixes that already failed; up to 3 retries |
+| Exporter | `exporter/report_generator.py` | Writes a PDF summary with the metrics next to the baseline |
 | Workflow | `workflow/graph.py` | The LangGraph state machine connecting the steps |
-| UI | `app.py` | Streamlit app: upload a CSV, pick a target, view code and download results |
+| UI | `app.py` | Streamlit app: upload a CSV, pick a target, view metrics and code, download results |
 
-The LLM runs on [Groq](https://groq.com/) (`openai/gpt-oss-20b` by default; see `agents/llm.py`).
+### Why a fixed harness?
+
+The LLM never computes its own metrics. It only writes the data loading and the scikit-learn pipeline; `runner/harness.py`, which the LLM cannot change, does the cross-validation, the scoring and the saving. That keeps every run's numbers comparable and free of leakage, and it means a run only counts as successful if a model was actually trained and saved.
+
+Each run is also compared with a baseline that ignores the features (most frequent class, or the mean for regression). Classification is judged on **balanced accuracy**, because plain accuracy can look good on imbalanced data while the model misses the minority class entirely. A model that does not beat the baseline is flagged in the output, the app and the PDF.
+
+The LLM runs on [Groq](https://groq.com/): `openai/gpt-oss-20b`, falling back to `openai/gpt-oss-120b` if a call fails. Set `GROQ_MODELS` in `.env` to change the list.
 
 ## Quick start
 
@@ -49,13 +55,27 @@ Run on the bundled sample dataset (400 customers, target `churn`):
 python -m workflow.graph
 ```
 
+Or on your own data:
+
+```bash
+python -m workflow.graph --data path/to/file.csv --target column_name
+```
+
 Or use the web app:
 
 ```bash
 streamlit run app.py
 ```
 
-Outputs are written to `artifacts/`: `pipeline.py`, `model.joblib` and `summary_report.pdf`.
+Each run writes to its own folder, `runs/<date>-<time>-<id>/`:
+
+| File | Contents |
+|---|---|
+| `pipeline.py` | The generated (and possibly debugged) data loading and model pipeline |
+| `evaluate.py` | The harness that evaluated it; `python evaluate.py --problem-type classification` reproduces the run |
+| `metrics.json` | Cross-validated metrics for the model and the baseline |
+| `model.joblib` | The model fitted on all rows |
+| `summary_report.pdf` | One-page report |
 
 ## Sample data
 
@@ -68,18 +88,17 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests need no API key. The workflow test replaces the LLM agents with fakes and runs the whole graph, including one self-healing retry, on the sample data.
+The tests need no API key. The workflow tests replace the LLM agents with fakes and run the whole graph on the sample data, including a self-healing retry and the give-up-after-3-retries path.
 
 ## Known limitations
 
 - The sandbox is a separate process with a timeout, not an isolated container: generated code has the same file and network access as you. Don't run it on data or machines you can't afford to expose.
-- A run counts as successful when the script exits without error; the metrics it prints are not yet checked.
 - The strategy is parsed from the LLM's text and falls back to a default plan if parsing fails.
 
 ## Roadmap
 
 1. ~~Make the repo runnable: dependencies, sample data, tests~~
-2. Correctness: verified outputs, per-run folders, debugger with attempt history
+2. ~~Correctness: fixed evaluation harness with baseline, verified outputs, per-run folders, debugger with attempt history~~
 3. Docker sandbox with no network access
 4. Pydantic-validated strategy that drives the generated code
 5. Benchmark across public datasets

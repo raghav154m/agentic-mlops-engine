@@ -1,32 +1,32 @@
 import os
+
 from dotenv import load_dotenv
+from langchain_core.runnables import Runnable
 from langchain_groq import ChatGroq
 
 load_dotenv()
 
-# We are exclusively using the high-capacity chat models verified on your account
-ALLOWED_MODELS = [
-    "openai/gpt-oss-20b",    # Very fast, excellent at coding
-    "openai/gpt-oss-120b",   # Massive capacity, highly intelligent
-    "groq/compound"          # Groq's high-tier routing model
-]
+# Tried in order: if a call to the first model fails (rate limit, outage),
+# the same request is retried on the next one. Override with GROQ_MODELS="a,b".
+DEFAULT_MODELS = ["openai/gpt-oss-20b", "openai/gpt-oss-120b"]
 
 
-def get_llm(temperature: float = 0.0, max_tokens: int = 4096, model_index: int = 0) -> ChatGroq:
-    """
-    Returns a ChatGroq instance using verified models from your specific account tier.
-    """
+def get_models() -> list[str]:
+    configured = os.getenv("GROQ_MODELS", "")
+    models = [m.strip() for m in configured.split(",") if m.strip()]
+    return models or DEFAULT_MODELS
+
+
+def get_llm(temperature: float = 0.0, max_tokens: int = 4096) -> Runnable:
+    """Return a Groq chat model that falls back to the next model on failure."""
     api_key = os.getenv("GROQ_API_KEY")
     if not api_key:
-        raise ValueError("GROQ_API_KEY not found in environment variables. Please check .env file.")
+        raise ValueError("GROQ_API_KEY not found. Copy .env.example to .env and add your key.")
 
-    # Select model based on index to allow failover
-    selected_model = ALLOWED_MODELS[model_index % len(ALLOWED_MODELS)]
-    print(f"🤖 [LLM Engine] Active Model Selected: {selected_model}")
-
-    return ChatGroq(
-        model=selected_model,
-        temperature=temperature,
-        max_tokens=max_tokens,
-        api_key=api_key
-    )
+    models = [
+        ChatGroq(model=name, temperature=temperature, max_tokens=max_tokens, api_key=api_key, max_retries=2)
+        for name in get_models()
+    ]
+    print(f"🤖 [LLM Engine] Models (in fallback order): {', '.join(get_models())}")
+    primary, fallbacks = models[0], models[1:]
+    return primary.with_fallbacks(fallbacks) if fallbacks else primary

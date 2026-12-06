@@ -48,7 +48,6 @@ def extract_json_safely(raw_text: str) -> dict:
 
 class StrategyAgent:
     def __init__(self):
-        # Using our centralized LLM manager!
         self.llm = get_llm(temperature=0.0)
 
         self.prompt_template = ChatPromptTemplate.from_messages([
@@ -56,14 +55,14 @@ class StrategyAgent:
 
 RULES:
 1. IDENTIFIERS: Never use columns flagged `is_identifier: true` as features.
-2. PROBLEM TYPE: Continuous target -> "regression"; Categorical target -> "classification".
+2. PROBLEM TYPE: This is a {problem_type} task. It is already decided; do not change it.
 3. LEAKAGE: Mandate that transformations occur inside Pipeline and ColumnTransformer.
 
 Return ONLY valid JSON matching this schema:
 {{
   "task_summary": {{
     "target_column": "{target_column}",
-    "problem_type": "regression" | "classification",
+    "problem_type": "{problem_type}",
     "dropped_identifiers": []
   }},
   "data_strategy": {{
@@ -81,10 +80,11 @@ Return the strict JSON strategy.""")
 
         self.chain = self.prompt_template | self.llm | StrOutputParser()
 
-    def generate_strategy(self, dataset_profile: dict, target_column: str) -> dict:
+    def generate_strategy(self, dataset_profile: dict, target_column: str, problem_type: str) -> dict:
         # Compact profile JSON to minimize token footprint
         compact_profile = {
             "shape": dataset_profile.get("dataset_shape", {}),
+            "target": dataset_profile.get("target", {}),
             "columns": {
                 k: {
                     "type": v.get("inferred_type"),
@@ -97,6 +97,12 @@ Return the strict JSON strategy.""")
         
         raw_response = self.chain.invoke({
             "target_column": target_column,
+            "problem_type": problem_type,
             "profile_json": json.dumps(compact_profile)
         })
-        return extract_json_safely(raw_response)
+        strategy = extract_json_safely(raw_response)
+        # Target and problem type are decided in code by the profiler, never by the LLM.
+        summary = strategy.setdefault("task_summary", {})
+        summary["target_column"] = target_column
+        summary["problem_type"] = problem_type
+        return strategy
