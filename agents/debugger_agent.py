@@ -1,4 +1,5 @@
 import json
+from typing import Optional
 
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
@@ -20,8 +21,8 @@ def format_history(previous_attempts: list[dict]) -> str:
 
 
 class DebuggerAgent:
-    def __init__(self):
-        self.llm = get_llm(temperature=0.0, max_tokens=4096)
+    def __init__(self, api_key: Optional[str] = None):
+        self.llm = get_llm(temperature=0.0, max_tokens=4096, api_key=api_key)
         self.prompt_template = ChatPromptTemplate.from_messages([
             ("system", "You are an expert Python debugger and ML engineer. "
                        "Fix the broken pipeline.py so the evaluation harness runs it without errors. "

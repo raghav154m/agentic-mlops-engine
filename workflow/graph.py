@@ -3,6 +3,7 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
@@ -27,6 +28,17 @@ def new_run_dir() -> str:
     return str(run_dir.resolve())
 
 
+def make_agent(agent_class, config: RunnableConfig):
+    """Create an agent with the run's API key, if one was given.
+
+    The key travels in the run's config (config={"configurable": {"groq_api_key": ...}}),
+    never in the graph state, the checkpointer or os.environ, so on a shared web server
+    one visitor's key can't reach another visitor's run or the generated code.
+    """
+    key = (config or {}).get("configurable", {}).get("groq_api_key")
+    return agent_class(api_key=key) if key else agent_class()
+
+
 def identifier_columns(state: MLOpsState) -> list[str]:
     return [c for c, info in state["profile"]["columns"].items() if info.get("is_identifier")]
 
@@ -45,9 +57,9 @@ def profiler_node(state: MLOpsState) -> dict:
             "run_dir": run_dir, "sandbox": sandbox}
 
 
-def strategy_node(state: MLOpsState) -> dict:
+def strategy_node(state: MLOpsState, config: RunnableConfig) -> dict:
     print("\n🧠 [Node 2: Strategy Agent] Formulating data transformation plan...")
-    strategy = StrategyAgent().generate_strategy(
+    strategy = make_agent(StrategyAgent, config).generate_strategy(
         dataset_profile=state["profile"],
         target_column=state["target_column"],
         problem_type=state["problem_type"],
@@ -78,9 +90,9 @@ def review_node(state: MLOpsState) -> dict:
     return {"strategy_approved": False, "review_feedback": decision.get("feedback") or "Try a different plan."}
 
 
-def coder_node(state: MLOpsState) -> dict:
+def coder_node(state: MLOpsState, config: RunnableConfig) -> dict:
     print("\n💻 [Node 3: Coder Agent] Writing pipeline.py...")
-    coder = CodeGeneratorAgent()
+    coder = make_agent(CodeGeneratorAgent, config)
     code = coder.generate_code(
         dataset_path=state["dataset_path"],
         target_column=state["target_column"],
@@ -117,14 +129,14 @@ def sandbox_node(state: MLOpsState) -> dict:
         "stderr": stderr,
         "error_logs": stderr,
         "metrics": None,
-        "attempt_history": [{"attempt": attempt, "error": stderr}],
+        "attempt_history": [{"attempt": attempt, "error": stderr, "code": state.get("generated_code", "")}],
     }
 
 
-def debugger_node(state: MLOpsState) -> dict:
+def debugger_node(state: MLOpsState, config: RunnableConfig) -> dict:
     current_retry = state.get("retry_count", 0) + 1
     print(f"\n🛠️ [Node 5: Self-Healing Debugger] Diagnosing error & patching code (retry #{current_retry})...")
-    debugger = DebuggerAgent()
+    debugger = make_agent(DebuggerAgent, config)
     history = state.get("attempt_history", [])
     fixed_code = debugger.fix_code(
         broken_code=state["generated_code"],

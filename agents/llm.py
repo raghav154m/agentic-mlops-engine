@@ -21,15 +21,16 @@ def get_models() -> list[str]:
 
 
 def get_llm(temperature: float = 0.0, max_tokens: int = 4096,
-            structured_output: Optional[type[BaseModel]] = None) -> Runnable:
+            structured_output: Optional[type[BaseModel]] = None, api_key: Optional[str] = None) -> Runnable:
     """Return a Groq chat model that falls back to the next model on failure.
 
     With ``structured_output``, each model is asked to return that Pydantic
     model, and the result is a validated instance of it.
     """
-    api_key = os.getenv("GROQ_API_KEY")
+    # A key passed in (e.g. by the web app, per visitor) wins over the one in .env.
+    api_key = api_key or os.getenv("GROQ_API_KEY")
     if not api_key:
-        raise ValueError("GROQ_API_KEY not found. Copy .env.example to .env and add your key.")
+        raise ValueError("No Groq API key: add GROQ_API_KEY to .env, or enter a key in the app.")
 
     models: list[Runnable] = []
     for name in get_models():

@@ -30,3 +30,6 @@ artifacts/
 benchmark/data/
 benchmark/results/*/logs/
 benchmark/results/*/reference/
+
+# Files uploaded in the web app
+uploads/

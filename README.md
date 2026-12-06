@@ -1,5 +1,7 @@
 # Agentic MLOps Engine
 
+[![tests](https://github.com/raghav154m/agentic-mlops-engine/actions/workflows/tests.yml/badge.svg)](https://github.com/raghav154m/agentic-mlops-engine/actions/workflows/tests.yml)
+
 A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, compares several models against a baseline with nested cross-validation, and repairs the code itself when it crashes.
 
 > **Status:** under active development. See [Roadmap](#roadmap) for what's planned.
@@ -30,7 +32,7 @@ flowchart TD
 | Debugger agent | `agents/debugger_agent.py` | Rewrites `pipeline.py` from the error, the strategy and the list of fixes that already failed; up to 3 retries |
 | Exporter | `exporter/report_generator.py` | PDF with the honest metrics vs. the baseline, the candidate comparison and the strategy |
 | Workflow | `workflow/graph.py` | The LangGraph state machine connecting the steps |
-| UI | `app.py` | Streamlit app: upload a CSV, pick a target, view metrics and code, download results |
+| Web app | `app.py` | Streamlit app: live progress of each step, plan review, model comparison, what the debugger changed, downloads |
 
 ### Why a fixed harness?
 
@@ -138,6 +140,8 @@ Or use the web app:
 streamlit run app.py
 ```
 
+The app shows each step as it happens. You can approve or reject the plan before any code is written, compare the candidate models, see exactly what the debugger changed on each retry (as a diff), and download every output.
+
 Each run writes to its own folder, `runs/<date>-<time>-<id>/`:
 
 | File | Contents |
@@ -148,6 +152,19 @@ Each run writes to its own folder, `runs/<date>-<time>-<id>/`:
 | `metrics.json` | Nested-CV metrics for the model and the baseline, plus every candidate's score |
 | `model.joblib` | The model fitted on all rows |
 | `summary_report.pdf` | One-page report |
+
+## Deploying the app
+
+The app can run on [Streamlit Community Cloud](https://streamlit.io/cloud) (free):
+
+1. Sign in at share.streamlit.io with GitHub and choose **Create app**.
+2. Pick this repository, branch `main`, main file `app.py`, and Python 3.11 under **Advanced settings**.
+3. Don't add a `GROQ_API_KEY` secret: visitors enter their own free key, so nobody uses up yours.
+
+How the hosted app stays safe:
+
+- **API keys** are passed to each run through its LangGraph config. They are never put in `os.environ`, the graph state or the checkpointer, so one visitor's key can't reach another visitor's run or the generated code.
+- **No Docker on Streamlit Cloud**, so generated code would run without container isolation. The app therefore allows only the bundled sample datasets when Docker isn't available. Uploaded data steers what the LLM writes, so uploads are allowed only where the code runs in a container. Set `ALLOW_UNSANDBOXED_UPLOADS=1` to override this on a machine you control.
 
 ## Sample data
 
@@ -181,14 +198,13 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-The tests need no API key. The sandbox isolation tests run only when Docker is running (the first time, they build the sandbox image); the rest run anywhere. The workflow tests replace the LLM agents with fakes and run the whole graph on the sample data, including a self-healing retry and the give-up-after-3-retries path.
+The tests need no API key. The sandbox isolation tests run only when Docker is running (the first time, they build the sandbox image); the rest run anywhere. The web app is tested with Streamlit's `AppTest`, including the plan-review flow. GitHub Actions runs everything, including the Docker tests, on every push and pull request. The workflow tests replace the LLM agents with fakes and run the whole graph on the sample data, including a self-healing retry and the give-up-after-3-retries path.
 
 ## Known limitations
 
 - Without Docker (`SANDBOX=process`, or `auto` with Docker stopped), generated code runs with the same file and network access as you.
 - Generated pipelines can only use pandas, NumPy and scikit-learn, the libraries in the sandbox image. Candidate models are limited to the eight in `agents/schemas.py` (logistic/ridge regression, random forest, extra trees, histogram gradient boosting), with fixed hyperparameters (no tuning yet).
 - Nested CV costs about three times as much compute as plain CV. That's fine for small and medium tables but slow for very large ones.
-- The review step is available from the command line (`--review`); the Streamlit app always runs without it.
 
 ## Roadmap
 
@@ -197,7 +213,7 @@ The tests need no API key. The sandbox isolation tests run only when Docker is r
 3. ~~Docker sandbox with no network access~~
 4. ~~Pydantic-validated strategy that drives the code, model comparison with nested CV, optional human review~~
 5. ~~Benchmark across public datasets~~
-6. Live Streamlit progress, CI, hosted demo
+6. ~~Live progress, plan review and debugger diffs in the app; CI~~ (hosted demo: see [Deploying the app](#deploying-the-app))
 7. Project landing page
 
 ## License

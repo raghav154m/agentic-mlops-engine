@@ -29,12 +29,18 @@ def make_strategy(models=CANDIDATES, rationale="Plan A"):
 class FakeStrategyAgent:
     calls = []
 
+    def __init__(self, api_key=None):
+        pass
+
     def generate_strategy(self, dataset_profile, target_column, problem_type, feedback=None, previous=None):
         FakeStrategyAgent.calls.append({"feedback": feedback, "previous": previous})
         return make_strategy(rationale=f"Plan {len(FakeStrategyAgent.calls)}")
 
 
 class FakeCoder:
+    def __init__(self, api_key=None):
+        pass
+
     def generate_code(self, dataset_path, target_column, problem_type, profile, strategy):
         assert problem_type == "classification"
         return BROKEN_PIPELINE
@@ -45,6 +51,9 @@ class FakeCoder:
 
 class FakeDebugger:
     calls = []
+
+    def __init__(self, api_key=None):
+        pass
 
     def fix_code(self, broken_code, error_logs, previous_attempts, **context):
         FakeDebugger.calls.append({"error": error_logs, "history": previous_attempts, **context})
@@ -150,3 +159,23 @@ def test_history_summary_uses_last_error_line():
 )
 def test_routing_after_sandbox(state, expected):
     assert graph.route_after_sandbox(state) == expected
+
+
+def test_api_key_travels_in_config_not_in_state(fake_agents, monkeypatch):
+    seen = []
+
+    class KeyedStrategy(FakeStrategyAgent):
+        def __init__(self, api_key=None):
+            super().__init__(api_key)
+            seen.append(api_key)
+
+    monkeypatch.setattr(graph, "StrategyAgent", KeyedStrategy)
+    config = {"configurable": {"groq_api_key": "visitor-key-123"}}
+    result = graph.build_mlops_graph().invoke(graph.initial_state(str(SAMPLE), "churn"), config)
+    assert seen == ["visitor-key-123"]
+    assert "visitor-key-123" not in repr(result)
+
+
+def test_failed_attempts_keep_their_code(fake_agents):
+    result = run_graph()
+    assert result["attempt_history"][0]["code"] == BROKEN_PIPELINE
