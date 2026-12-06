@@ -13,21 +13,20 @@ CLASSIFIERS = (
     "RandomForestClassifier",
     "ExtraTreesClassifier",
     "HistGradientBoostingClassifier",
-    "GradientBoostingClassifier",
 )
 REGRESSORS = (
     "Ridge",
     "RandomForestRegressor",
     "ExtraTreesRegressor",
     "HistGradientBoostingRegressor",
-    "GradientBoostingRegressor",
 )
 MODELS_BY_PROBLEM = {"classification": CLASSIFIERS, "regression": REGRESSORS}
 
 
 class FeatureStep(BaseModel):
-    name: str = Field(description="Short name, e.g. 'charges_per_month'")
-    columns: list[str] = Field(default_factory=list, description="Existing columns the step uses")
+    name: str = Field(description="Name of the new column, e.g. 'charges_per_month'")
+    columns: list[str] = Field(
+        default_factory=list, description="Columns the step uses: dataset columns or columns from earlier steps")
     description: str = Field(description="What the step computes, row by row")
 
 
@@ -68,12 +67,16 @@ def validate_strategy(strategy: Strategy, profile: dict, problem_type: str, targ
                 problems.append(f"{field} names '{col}', which is not a column in the dataset.")
             elif col == target_column:
                 problems.append(f"{field} must not include the target column '{target_column}'.")
+    # A feature step may build on columns created by earlier steps (e.g. family_size, then fare_per_person).
+    available = set(columns)
     for step in strategy.feature_engineering:
         for col in step.columns:
-            if col not in columns:
-                problems.append(f"Feature step '{step.name}' uses '{col}', which is not a column in the dataset.")
-            elif col == target_column:
+            if col == target_column:
                 problems.append(f"Feature step '{step.name}' uses the target column; that would leak the answer.")
+            elif col not in available:
+                problems.append(f"Feature step '{step.name}' uses '{col}', which is neither a dataset column "
+                                f"nor created by an earlier feature step.")
+        available.add(step.name)
 
     allowed = MODELS_BY_PROBLEM[problem_type]
     names = [c.algorithm for c in strategy.candidate_models]
@@ -83,3 +86,35 @@ def validate_strategy(strategy: Strategy, profile: dict, problem_type: str, targ
     if len(set(names)) != len(names):
         problems.append("candidate_models must all be different algorithms.")
     return problems
+
+
+def drop_invalid_optional_parts(strategy: Strategy, profile: dict, target_column: str) -> tuple[Strategy, list[str]]:
+    """Remove the optional parts of a plan that refer to columns that don't exist.
+
+    Feature steps and the drop/convert lists are refinements: a plan without a
+    broken feature is still a good plan. Returns the repaired plan and a note for
+    each part removed. Model problems are not touched; those still fail the run.
+    """
+    columns = set(profile.get("columns", {}))
+    removed = []
+    kept_lists = {}
+    for field in ("columns_to_drop", "text_number_columns"):
+        kept_lists[field] = []
+        for col in getattr(strategy, field):
+            if col in columns and col != target_column:
+                kept_lists[field].append(col)
+            else:
+                removed.append(f"Ignored '{col}' in {field}: not a usable column.")
+
+    available, steps = set(columns), []
+    for step in strategy.feature_engineering:
+        bad = [c for c in step.columns if c not in available or c == target_column]
+        if bad:
+            removed.append(f"Skipped feature '{step.name}': it uses {', '.join(map(repr, bad))}, "
+                           f"which is not an available column.")
+            continue
+        steps.append(step)
+        available.add(step.name)
+
+    repaired = strategy.model_copy(update={**kept_lists, "feature_engineering": steps})
+    return repaired, removed

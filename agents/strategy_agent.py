@@ -6,7 +6,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import Runnable
 
 from agents.llm import get_llm
-from agents.schemas import MODELS_BY_PROBLEM, Strategy, validate_strategy
+from agents.schemas import MODELS_BY_PROBLEM, Strategy, drop_invalid_optional_parts, validate_strategy
 
 MAX_ATTEMPTS = 2
 
@@ -75,10 +75,18 @@ Decide:
 
     def generate_strategy(self, dataset_profile: dict, target_column: str, problem_type: str,
                           feedback: Optional[str] = None, previous: Optional[dict] = None) -> dict:
-        """Ask for a strategy, check it, and ask again once with the problems listed. Never falls back silently."""
+        """Ask for a strategy, check it, and ask again once with the problems listed.
+
+        If the last answer is still wrong only in optional parts (a feature or a column
+        name that doesn't exist), those parts are removed and the run goes on, with a
+        warning recorded in the plan. Anything else raises StrategyError: there is
+        never a silent default plan.
+        """
         messages = self.build_messages(dataset_profile, target_column, problem_type, feedback, previous)
         problems: list[str] = []
+        strategy = None
         for _ in range(MAX_ATTEMPTS):
+            strategy = None
             try:
                 strategy = self.llm.invoke(messages)
                 if not isinstance(strategy, Strategy):
@@ -87,8 +95,13 @@ Decide:
             except Exception as e:  # noqa: BLE001 - invalid structured output from every model
                 problems = [f"The answer did not match the required format: {e}"]
             if not problems:
-                return strategy.model_dump()
+                return {**strategy.model_dump(), "warnings": []}
             messages = messages + [HumanMessage(
                 "Your previous plan had these problems:\n- " + "\n- ".join(problems) + "\nReturn a corrected plan."
             )]
+
+        if strategy is not None:
+            repaired, removed = drop_invalid_optional_parts(strategy, dataset_profile, target_column)
+            if not validate_strategy(repaired, dataset_profile, problem_type, target_column):
+                return {**repaired.model_dump(), "warnings": removed}
         raise StrategyError("Could not get a valid strategy from the LLM:\n- " + "\n- ".join(problems))

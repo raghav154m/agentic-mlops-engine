@@ -25,7 +25,7 @@ def sandbox_image():
 def with_probe(probe_body: str) -> str:
     """GOOD_PIPELINE, but load_data() first runs `probe_body` and prints what it found."""
     probe = "def probe():\n" + textwrap.indent(textwrap.dedent(probe_body), "    ") + "\n\n"
-    return GOOD_PIPELINE.replace("def load_data():\n", probe + "def load_data():\n    probe()\n")
+    return GOOD_PIPELINE.replace("def load_data(dataset_path):\n", probe + "def load_data(dataset_path):\n    probe()\n")
 
 
 def run_in_docker(tmp_path, code, **kwargs):
