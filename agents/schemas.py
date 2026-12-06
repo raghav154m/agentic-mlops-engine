@@ -24,8 +24,9 @@ MODELS_BY_PROBLEM = {"classification": CLASSIFIERS, "regression": REGRESSORS}
 
 
 class FeatureStep(BaseModel):
-    name: str = Field(description="Short name, e.g. 'charges_per_month'")
-    columns: list[str] = Field(default_factory=list, description="Existing columns the step uses")
+    name: str = Field(description="Name of the new column, e.g. 'charges_per_month'")
+    columns: list[str] = Field(
+        default_factory=list, description="Columns the step uses: dataset columns or columns from earlier steps")
     description: str = Field(description="What the step computes, row by row")
 
 
@@ -66,12 +67,16 @@ def validate_strategy(strategy: Strategy, profile: dict, problem_type: str, targ
                 problems.append(f"{field} names '{col}', which is not a column in the dataset.")
             elif col == target_column:
                 problems.append(f"{field} must not include the target column '{target_column}'.")
+    # A feature step may build on columns created by earlier steps (e.g. family_size, then fare_per_person).
+    available = set(columns)
     for step in strategy.feature_engineering:
         for col in step.columns:
-            if col not in columns:
-                problems.append(f"Feature step '{step.name}' uses '{col}', which is not a column in the dataset.")
-            elif col == target_column:
+            if col == target_column:
                 problems.append(f"Feature step '{step.name}' uses the target column; that would leak the answer.")
+            elif col not in available:
+                problems.append(f"Feature step '{step.name}' uses '{col}', which is neither a dataset column "
+                                f"nor created by an earlier feature step.")
+        available.add(step.name)
 
     allowed = MODELS_BY_PROBLEM[problem_type]
     names = [c.algorithm for c in strategy.candidate_models]

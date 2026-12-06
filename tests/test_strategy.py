@@ -61,6 +61,16 @@ def test_invalid_strategies_are_caught(overrides, expected):
     assert any(expected in p for p in problems)
 
 
+def test_features_can_build_on_earlier_features():
+    chained = strategy(feature_engineering=[
+        {"name": "calls_plus_one", "columns": ["support_calls"], "description": "support_calls + 1"},
+        {"name": "charge_per_call", "columns": ["monthly_charges", "calls_plus_one"], "description": "ratio"},
+    ])
+    assert validate_strategy(chained, PROFILE, "classification", "churn") == []
+    out_of_order = strategy(feature_engineering=list(reversed(chained.model_dump()["feature_engineering"])))
+    assert any("earlier feature step" in p for p in validate_strategy(out_of_order, PROFILE, "classification", "churn"))
+
+
 def test_schema_rejects_unknown_models_and_wrong_counts():
     with pytest.raises(ValueError):
         strategy(candidate_models=[{"algorithm": "XGBClassifier", "reason": "x"}] * 2)
