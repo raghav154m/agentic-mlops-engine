@@ -1,7 +1,10 @@
-"""Generate data/sample_dataset.csv: a small, deliberately messy customer-churn table.
+"""Generate the bundled sample datasets. Both are deliberately messy so the agents have something to handle.
 
-Messiness is intentional so the agents have something to handle:
-missing values, percentage strings, a blank-heavy numeric column and an ID column.
+- data/sample_dataset.csv: customer churn (classification, target "churn"):
+  missing values, percentage strings and an ID column.
+- data/sample_regression.csv: house prices (regression, target "price_lakhs"):
+  numbers written with thousands separators, skewed prices, an ID column.
+
 Run: python scripts/make_sample_data.py
 """
 from pathlib import Path
@@ -54,8 +57,40 @@ def make_dataset(n_rows: int = N_ROWS, seed: int = SEED) -> pd.DataFrame:
     return df
 
 
+def make_regression_dataset(n_rows: int = 300, seed: int = SEED) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    location = rng.choice(["Central", "Suburb", "Outskirts"], n_rows, p=[0.25, 0.5, 0.25])
+    area = rng.integers(450, 3200, n_rows)
+    bedrooms = np.clip(area // 600 + rng.integers(0, 2, n_rows), 1, 6)
+    age = rng.integers(0, 40, n_rows)
+    parking = rng.choice(["Yes", "No"], n_rows, p=[0.6, 0.4])
+
+    base = {"Central": 9.5, "Suburb": 6.0, "Outskirts": 3.8}
+    price = (
+        np.array([base[loc] for loc in location]) * area / 100
+        * (1 - 0.008 * age)
+        * np.where(parking == "Yes", 1.08, 1.0)
+        * rng.lognormal(0, 0.12, n_rows)
+    )
+
+    df = pd.DataFrame({
+        "listing_id": [f"L{5000 + i}" for i in range(n_rows)],
+        "location": location,
+        "area_sqft": [f"{a:,}" for a in area],
+        "bedrooms": bedrooms,
+        "age_years": age.astype(float),
+        "parking": parking,
+        "price_lakhs": np.round(price, 2),
+    })
+    for col, frac in [("age_years", 0.05), ("parking", 0.03)]:
+        idx = rng.choice(n_rows, int(n_rows * frac), replace=False)
+        df.loc[idx, col] = np.nan
+    return df
+
+
 if __name__ == "__main__":
-    out = Path(__file__).resolve().parent.parent / "data" / "sample_dataset.csv"
-    out.parent.mkdir(exist_ok=True)
-    make_dataset().to_csv(out, index=False)
-    print(f"Wrote {out}")
+    data_dir = Path(__file__).resolve().parent.parent / "data"
+    data_dir.mkdir(exist_ok=True)
+    for name, frame in [("sample_dataset.csv", make_dataset()), ("sample_regression.csv", make_regression_dataset())]:
+        frame.to_csv(data_dir / name, index=False)
+        print(f"Wrote {data_dir / name}")

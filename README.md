@@ -1,6 +1,6 @@
 # Agentic MLOps Engine
 
-A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, evaluates it against a baseline, and repairs the code itself when it crashes.
+A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, compares several models against a baseline with nested cross-validation, and repairs the code itself when it crashes.
 
 > **Status:** under active development. See [Roadmap](#roadmap) for what's planned.
 
@@ -9,9 +9,11 @@ A LangGraph workflow that takes a CSV and a target column, plans a machine-learn
 ```mermaid
 flowchart TD
     A[CSV + target column] --> B[Profiler<br/>pandas statistics, no LLM]
-    B --> C[Strategy agent<br/>LLM plans cleaning, features, model]
-    C --> D[Coder agent<br/>LLM writes pipeline.py]
-    D --> E[Sandbox runner<br/>Docker container: fixed harness<br/>runs CV, baseline, metrics]
+    B --> C[Strategy agent<br/>LLM returns a validated plan:<br/>preprocessing + 2-3 candidate models]
+    C --> R{Review<br/>optional}
+    R -- rejected, with feedback --> C
+    R -- approved --> D[Coder agent<br/>LLM writes pipeline.py]
+    D --> E[Sandbox runner<br/>Docker container: fixed harness<br/>compares candidates, nested CV, baseline]
     E -- failed, retries left --> F[Debugger agent<br/>LLM fixes code from the traceback<br/>and earlier failed attempts]
     F --> E
     E -- succeeded --> G[Exporter<br/>PDF report]
@@ -21,17 +23,18 @@ flowchart TD
 | Step | File | What it does |
 |---|---|---|
 | Profiler | `profiler/dataset_profiler.py` | Column types, missing values, numeric ranges and skew, likely ID columns. Decides classification vs. regression in code from the target column |
-| Strategy agent | `agents/strategy_agent.py` | Returns a JSON plan: cleaning steps, feature engineering, model |
-| Coder agent | `agents/code_generator.py` | Writes `pipeline.py` with two functions: `load_data()` and `build_pipeline()` |
-| Sandbox runner | `runner/sandbox.py`, `runner/harness.py` | Checks the code, then runs a fixed evaluation harness on it inside a locked-down Docker container. The harness runs cross-validation, scores a baseline the same way, saves the model and writes `metrics.json` |
-| Debugger agent | `agents/debugger_agent.py` | Rewrites `pipeline.py` from the error and the list of fixes that already failed; up to 3 retries |
-| Exporter | `exporter/report_generator.py` | Writes a PDF summary with the metrics next to the baseline |
+| Strategy agent | `agents/strategy_agent.py`, `agents/schemas.py` | Returns a `Strategy` (Pydantic): columns to drop, text-to-number columns, imputation, scaling, encoding, row-wise features and 2–3 candidate models. It is checked against the dataset; if it's invalid the LLM gets one retry with the problems listed, then the run stops with a clear error |
+| Review (optional) | `workflow/graph.py` | With `--review`, the run pauses (LangGraph `interrupt` + checkpointer) so you can approve the strategy or reject it with feedback for a new one |
+| Coder agent | `agents/code_generator.py` | Writes `pipeline.py` following the strategy: `load_data()` (cleaning and features) and `build_preprocessor()` (imputation, scaling, encoding) |
+| Sandbox runner | `runner/sandbox.py`, `runner/harness.py` | Runs a fixed evaluation harness on `pipeline.py` inside a locked-down Docker container. The harness builds each candidate model, compares them, picks the best and saves it |
+| Debugger agent | `agents/debugger_agent.py` | Rewrites `pipeline.py` from the error, the strategy and the list of fixes that already failed; up to 3 retries |
+| Exporter | `exporter/report_generator.py` | PDF with the honest metrics vs. the baseline, the candidate comparison and the strategy |
 | Workflow | `workflow/graph.py` | The LangGraph state machine connecting the steps |
 | UI | `app.py` | Streamlit app: upload a CSV, pick a target, view metrics and code, download results |
 
 ### Why a fixed harness?
 
-The LLM never computes its own metrics. It only writes the data loading and the scikit-learn pipeline; `runner/harness.py`, which the LLM cannot change, does the cross-validation, the scoring and the saving. That keeps every run's numbers comparable and free of leakage, and it means a run only counts as successful if a model was actually trained and saved.
+The LLM never builds the models or computes its own metrics. It only writes the data loading and the preprocessing; `runner/harness.py`, which the LLM cannot change, builds the candidate models the strategy chose (with fixed settings, `class_weight="balanced"` where supported), runs the cross-validation, scores and saves. That keeps every run's numbers comparable and free of leakage, and it means a run only counts as successful if a model was actually trained and saved.
 
 ### The sandbox
 
@@ -50,9 +53,15 @@ Each of these is checked by a test in `tests/test_docker_sandbox.py` that runs d
 
 Set `SANDBOX` to choose where code runs: `auto` (default: Docker if it is running, otherwise a plain process with a warning), `docker` (refuse to run without Docker) or `process` (no isolation; for development).
 
+### Choosing between models without fooling yourself
+
+Picking the best of several models and then reporting that model's cross-validation score is optimistic: on pure noise, one of three candidates usually looks better than chance by luck. So the harness reports **nested cross-validation** scores: in each of 5 outer folds, the best candidate is chosen with an inner 3-fold CV on that fold's training rows only, then scored on rows it never saw. The final model is then chosen and fitted on all rows.
+
 ### Baselines
 
-Each run is also compared with a baseline that ignores the features (most frequent class, or the mean for regression). Classification is judged on **balanced accuracy**, because plain accuracy can look good on imbalanced data while the model misses the minority class entirely. A model that does not beat the baseline is flagged in the output, the app and the PDF.
+Each run is also compared with a baseline that ignores the features (most frequent class, or the mean for regression). Classification is judged on **balanced accuracy**, because plain accuracy can look good on imbalanced data while the model misses the minority class entirely. A model counts as beating the baseline only if its average gain across the outer folds is larger than the fold-to-fold spread of that gain (and at least 0.01). Otherwise it is flagged in the output, the app and the PDF.
+
+On 20 datasets whose only feature was random noise, the simpler "best of three, same folds, 0.01 margin" check called about half of them a win; with nested CV and the spread rule, 3 of 20 were.
 
 The LLM runs on [Groq](https://groq.com/): `openai/gpt-oss-20b`, falling back to `openai/gpt-oss-120b` if a call fails. Set `GROQ_MODELS` in `.env` to change the list.
 
@@ -74,7 +83,19 @@ Run on the bundled sample dataset (400 customers, target `churn`):
 python -m workflow.graph
 ```
 
-Or on your own data:
+A regression example (300 houses, target `price_lakhs`):
+
+```bash
+python -m workflow.graph --data data/sample_regression.csv --target price_lakhs
+```
+
+Approve the plan before any code is written:
+
+```bash
+python -m workflow.graph --review
+```
+
+Or use your own data:
 
 ```bash
 python -m workflow.graph --data path/to/file.csv --target column_name
@@ -91,14 +112,18 @@ Each run writes to its own folder, `runs/<date>-<time>-<id>/`:
 | File | Contents |
 |---|---|
 | `pipeline.py` | The generated (and possibly debugged) data loading and model pipeline |
+| `candidates.json` | The models the strategy chose to compare |
 | `evaluate.py` | The harness that evaluated it; `python evaluate.py --problem-type classification` reproduces the run |
-| `metrics.json` | Cross-validated metrics for the model and the baseline |
+| `metrics.json` | Nested-CV metrics for the model and the baseline, plus every candidate's score |
 | `model.joblib` | The model fitted on all rows |
 | `summary_report.pdf` | One-page report |
 
 ## Sample data
 
-`data/sample_dataset.csv` is a synthetic customer-churn table generated by `scripts/make_sample_data.py`. It is messy on purpose: missing values, percentage strings (`"15%"`) and an ID column, so the agents have something to handle.
+Both datasets are synthetic, generated by `scripts/make_sample_data.py`, and messy on purpose so the agents have something to handle:
+
+- `data/sample_dataset.csv`: 400 customers, target `churn` (classification, 31% churners). Missing values, percentage strings (`"15%"`) and an ID column.
+- `data/sample_regression.csv`: 300 houses, target `price_lakhs` (regression). Areas written as `"2,144"`, skewed prices and an ID column.
 
 ## Tests
 
@@ -112,15 +137,16 @@ The tests need no API key. The sandbox isolation tests run only when Docker is r
 ## Known limitations
 
 - Without Docker (`SANDBOX=process`, or `auto` with Docker stopped), generated code runs with the same file and network access as you.
-- Generated pipelines can only use pandas, NumPy and scikit-learn, the libraries in the sandbox image.
-- The strategy is parsed from the LLM's text and falls back to a default plan if parsing fails.
+- Generated pipelines can only use pandas, NumPy and scikit-learn, the libraries in the sandbox image. Candidate models are limited to the ten in `agents/schemas.py`, with fixed hyperparameters (no tuning yet).
+- Nested CV costs about three times as much compute as plain CV. That's fine for small and medium tables but slow for very large ones.
+- The review step is available from the command line (`--review`); the Streamlit app always runs without it.
 
 ## Roadmap
 
 1. ~~Make the repo runnable: dependencies, sample data, tests~~
 2. ~~Correctness: fixed evaluation harness with baseline, verified outputs, per-run folders, debugger with attempt history~~
 3. ~~Docker sandbox with no network access~~
-4. Pydantic-validated strategy that drives the generated code
+4. ~~Pydantic-validated strategy that drives the code, model comparison with nested CV, optional human review~~
 5. Benchmark across public datasets
 6. Live Streamlit progress, CI, hosted demo
 7. Project landing page

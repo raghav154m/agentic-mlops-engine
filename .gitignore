@@ -19,6 +19,7 @@ artifacts/
 # Data and model files (the bundled sample dataset is kept)
 *.csv
 !data/sample_dataset.csv
+!data/sample_regression.csv
 *.pkl
 *.joblib
 

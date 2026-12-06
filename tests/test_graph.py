@@ -1,25 +1,37 @@
 """Workflow tests that run without an API key by swapping the LLM agents for fakes."""
+import uuid
 from pathlib import Path
 
 import pytest
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END
+from langgraph.types import Command
 
 import workflow.graph as graph
 from agents.debugger_agent import format_history
 from agents.utils import save_script
-from tests.pipelines import BROKEN_PIPELINE, GOOD_PIPELINE, SAMPLE
+from tests.pipelines import BROKEN_PIPELINE, CANDIDATES, GOOD_PIPELINE, SAMPLE
+
+
+def make_strategy(models=CANDIDATES, rationale="Plan A"):
+    return {
+        "columns_to_drop": [],
+        "text_number_columns": ["discount"],
+        "numeric_imputation": "median",
+        "numeric_scaling": "standard",
+        "categorical_encoding": "onehot",
+        "feature_engineering": [],
+        "candidate_models": [{"algorithm": m, "reason": "test"} for m in models],
+        "rationale": rationale,
+    }
 
 
 class FakeStrategyAgent:
-    def generate_strategy(self, dataset_profile, target_column, problem_type):
-        return {
-            "task_summary": {"target_column": target_column, "problem_type": problem_type},
-            "data_strategy": {
-                "data_cleaning": {"steps": [{"step": "Impute", "column_names": ["age"], "description": "median"}]},
-                "feature_engineering": {"steps": []},
-                "model_selection": {"algorithm": "RandomForestClassifier"},
-            },
-        }
+    calls = []
+
+    def generate_strategy(self, dataset_profile, target_column, problem_type, feedback=None, previous=None):
+        FakeStrategyAgent.calls.append({"feedback": feedback, "previous": previous})
+        return make_strategy(rationale=f"Plan {len(FakeStrategyAgent.calls)}")
 
 
 class FakeCoder:
@@ -48,7 +60,7 @@ def fake_agents(monkeypatch, tmp_path):
     monkeypatch.setattr(graph, "StrategyAgent", FakeStrategyAgent)
     monkeypatch.setattr(graph, "CodeGeneratorAgent", FakeCoder)
     monkeypatch.setattr(graph, "DebuggerAgent", FakeDebugger)
-    FakeDebugger.calls = []
+    FakeDebugger.calls, FakeStrategyAgent.calls = [], []
     return tmp_path
 
 
@@ -62,13 +74,16 @@ def test_self_healing_run_end_to_end(fake_agents):
     assert result["execution_status"] is True
     assert result["retry_count"] == 1
     assert len(FakeDebugger.calls) == 1
-    assert "KeyError" in FakeDebugger.calls[0]["error"]
-    assert FakeDebugger.calls[0]["identifier_columns"] == ["customer_id"]
+    call = FakeDebugger.calls[0]
+    assert "KeyError" in call["error"]
+    assert call["identifier_columns"] == ["customer_id"]
+    assert call["strategy"]["candidate_models"][0]["algorithm"] == CANDIDATES[0]
     assert result["metrics"]["beats_baseline"] is True
+    assert set(result["metrics"]["candidates"]) == set(CANDIDATES)
 
     run_dir = Path(result["run_dir"])
     assert run_dir.parent == fake_agents / "runs"
-    for name in ["pipeline.py", "evaluate.py", "model.joblib", "metrics.json", "summary_report.pdf"]:
+    for name in ["pipeline.py", "evaluate.py", "candidates.json", "model.joblib", "metrics.json", "summary_report.pdf"]:
         assert (run_dir / name).exists(), name
 
 
@@ -91,6 +106,33 @@ def test_gives_up_after_three_retries_and_keeps_history(fake_agents, monkeypatch
     # Each retry sees the earlier failures (the latest one is passed separately as the current error).
     assert [len(c["history"]) for c in FakeDebugger.calls] == [0, 1, 2]
     assert not (Path(result["run_dir"]) / "summary_report.pdf").exists()
+
+
+def test_review_pauses_then_replans_with_feedback_then_continues(fake_agents):
+    app = graph.build_mlops_graph(checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": uuid.uuid4().hex}}
+
+    # 1. The run stops after planning and hands the strategy to the reviewer.
+    paused = app.invoke(graph.initial_state(str(SAMPLE), "churn", require_approval=True), config)
+    assert paused["__interrupt__"][0].value["strategy"]["rationale"] == "Plan 1"
+    assert "generated_code" not in paused
+
+    # 2. Rejecting sends the feedback and the old plan back to the strategy agent.
+    paused = app.invoke(Command(resume={"approved": False, "feedback": "Try simpler models"}), config)
+    assert FakeStrategyAgent.calls[1] == {"feedback": "Try simpler models", "previous": make_strategy(rationale="Plan 1")}
+    assert paused["__interrupt__"][0].value["strategy"]["rationale"] == "Plan 2"
+
+    # 3. Approving resumes the run from the checkpoint and finishes it.
+    final = app.invoke(Command(resume={"approved": True}), config)
+    assert final["execution_status"] is True
+    assert final["strategy"]["rationale"] == "Plan 2"
+    assert len(FakeStrategyAgent.calls) == 2
+
+
+def test_no_pause_without_review(fake_agents):
+    result = run_graph()
+    assert "__interrupt__" not in result
+    assert len(FakeStrategyAgent.calls) == 1
 
 
 def test_history_summary_uses_last_error_line():

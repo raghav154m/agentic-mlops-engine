@@ -1,108 +1,94 @@
 import json
-import re
-from agents.llm import get_llm
+from typing import Optional
+
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.prompts import ChatPromptTemplate
-from langchain_core.output_parsers import StrOutputParser
+from langchain_core.runnables import Runnable
 
-def extract_json_safely(raw_text: str) -> dict:
-    text = str(raw_text).strip()
-    if "</think>" in text:
-        text = text.split("</think>")[-1].strip()
-    if "```json" in text:
-        text = text.split("```json")[1].split("```")[0].strip()
-    elif "```" in text:
-        text = text.split("```")[1].split("```")[0].strip()
+from agents.llm import get_llm
+from agents.schemas import MODELS_BY_PROBLEM, Strategy, validate_strategy
 
-    try:
-        return json.loads(text)
-    except json.JSONDecodeError:
-        pass
+MAX_ATTEMPTS = 2
 
-    json_match = re.search(r"(\{.*\})", text, re.DOTALL)
-    if json_match:
-        try:
-            return json.loads(json_match.group(1).strip())
-        except json.JSONDecodeError:
-            pass
 
-    return {
-        "task_summary": {
-            "target_column": "target",
-            "problem_type": "classification",
-            "dropped_identifiers": []
-        },
-        "data_strategy": {
-            "data_cleaning": {
-                "steps": [{"step": "Handle Missing Values", "column_names": [], "description": "Impute missing values with median/mode."}]
-            },
-            "feature_engineering": {
-                "steps": [{"step": "Standard Scaling & One-Hot Encoding", "column_names": [], "description": "Scale numerical and encode categoricals."}]
-            },
-            "model_selection": {
-                "algorithm": "RandomForestClassifier",
-                "cv_strategy": "StratifiedKFold",
-                "evaluation_metrics": ["accuracy", "f1"]
-            }
+class StrategyError(RuntimeError):
+    """The LLM could not produce a valid strategy. Raised instead of silently using a default plan."""
+
+
+def compact_profile(profile: dict) -> dict:
+    """The parts of the profile the planner needs, kept small to save tokens."""
+    columns = {}
+    for name, info in profile.get("columns", {}).items():
+        entry = {
+            "type": info.get("inferred_type"),
+            "missing_pct": info.get("null_percentage"),
+            "unique": info.get("unique_values"),
         }
-    }
+        if info.get("is_identifier"):
+            entry["identifier"] = True
+        if "skewness" in info:
+            entry["skew"] = info["skewness"]
+        if "sample_values" in info:
+            entry["examples"] = list(info["sample_values"])[:3]
+        columns[name] = entry
+    return {"shape": profile.get("dataset_shape"), "target": profile.get("target"), "columns": columns}
+
 
 class StrategyAgent:
-    def __init__(self):
-        self.llm = get_llm(temperature=0.0)
-
+    def __init__(self, llm: Optional[Runnable] = None):
+        # The LLM returns a validated Strategy instance, not free text.
+        self.llm = llm or get_llm(temperature=0.0, structured_output=Strategy)
         self.prompt_template = ChatPromptTemplate.from_messages([
-            ("system", """You are an expert Data Scientist. Analyze the dataset profile and return a clean strategy JSON.
+            ("system", """You are an expert data scientist planning a scikit-learn pipeline for a {problem_type} task.
+The target column is '{target_column}'. The problem type is already decided; do not question it.
 
-RULES:
-1. IDENTIFIERS: Never use columns flagged `is_identifier: true` as features.
-2. PROBLEM TYPE: This is a {problem_type} task. It is already decided; do not change it.
-3. LEAKAGE: Mandate that transformations occur inside Pipeline and ColumnTransformer.
-
-Return ONLY valid JSON matching this schema:
-{{
-  "task_summary": {{
-    "target_column": "{target_column}",
-    "problem_type": "{problem_type}",
-    "dropped_identifiers": []
-  }},
-  "data_strategy": {{
-    "data_cleaning": {{ "steps": [{{"step": "string", "column_names": [], "description": "string"}}] }},
-    "feature_engineering": {{ "steps": [{{"step": "string", "column_names": [], "description": "string"}}] }},
-    "model_selection": {{ "algorithm": "string", "cv_strategy": "string", "evaluation_metrics": ["string"] }}
-  }}
-}}"""),
-            ("user", """Target Column: {target_column}
-Dataset Profile:
+Decide:
+- columns_to_drop: columns that would leak the target or carry no signal. Identifier columns are dropped automatically; don't list them.
+- text_number_columns: text columns whose examples are numbers written as text (e.g. "15%", "1,200").
+- numeric_imputation: "median" for skewed columns or outliers, otherwise "mean".
+- numeric_scaling: "robust" if there are strong outliers, "standard" otherwise, "none" only if every candidate is tree-based.
+- categorical_encoding: "onehot" unless categories are many or clearly ordered, then "ordinal".
+- feature_engineering: only row-wise features that are clearly useful (ratios, differences). Never use the target.
+- candidate_models: 2 or 3 DIFFERENT models chosen from: {allowed_models}. Mix a simple, fast model with stronger ones,
+  and consider dataset size and class balance.
+- rationale: two or three sentences explaining the plan."""),
+            ("user", """Dataset profile:
 {profile_json}
-
-Return the strict JSON strategy.""")
+{feedback}"""),
         ])
 
-        self.chain = self.prompt_template | self.llm | StrOutputParser()
+    def build_messages(self, dataset_profile: dict, target_column: str, problem_type: str,
+                       feedback: Optional[str] = None, previous: Optional[dict] = None) -> list[BaseMessage]:
+        feedback_text = ""
+        if feedback:
+            feedback_text = (
+                f"\nA reviewer rejected this earlier plan:\n{json.dumps(previous, indent=2)}\n"
+                f"Their feedback: {feedback}\nRevise the plan to address it."
+            )
+        return self.prompt_template.format_messages(
+            problem_type=problem_type,
+            target_column=target_column,
+            allowed_models=", ".join(MODELS_BY_PROBLEM[problem_type]),
+            profile_json=json.dumps(compact_profile(dataset_profile), indent=1),
+            feedback=feedback_text,
+        )
 
-    def generate_strategy(self, dataset_profile: dict, target_column: str, problem_type: str) -> dict:
-        # Compact profile JSON to minimize token footprint
-        compact_profile = {
-            "shape": dataset_profile.get("dataset_shape", {}),
-            "target": dataset_profile.get("target", {}),
-            "columns": {
-                k: {
-                    "type": v.get("inferred_type"),
-                    "nulls": v.get("null_percentage"),
-                    "is_id": v.get("is_identifier", False)
-                }
-                for k, v in dataset_profile.get("columns", {}).items()
-            }
-        }
-        
-        raw_response = self.chain.invoke({
-            "target_column": target_column,
-            "problem_type": problem_type,
-            "profile_json": json.dumps(compact_profile)
-        })
-        strategy = extract_json_safely(raw_response)
-        # Target and problem type are decided in code by the profiler, never by the LLM.
-        summary = strategy.setdefault("task_summary", {})
-        summary["target_column"] = target_column
-        summary["problem_type"] = problem_type
-        return strategy
+    def generate_strategy(self, dataset_profile: dict, target_column: str, problem_type: str,
+                          feedback: Optional[str] = None, previous: Optional[dict] = None) -> dict:
+        """Ask for a strategy, check it, and ask again once with the problems listed. Never falls back silently."""
+        messages = self.build_messages(dataset_profile, target_column, problem_type, feedback, previous)
+        problems: list[str] = []
+        for _ in range(MAX_ATTEMPTS):
+            try:
+                strategy = self.llm.invoke(messages)
+                if not isinstance(strategy, Strategy):
+                    strategy = Strategy.model_validate(strategy)
+                problems = validate_strategy(strategy, dataset_profile, problem_type, target_column)
+            except Exception as e:  # noqa: BLE001 - invalid structured output from every model
+                problems = [f"The answer did not match the required format: {e}"]
+            if not problems:
+                return strategy.model_dump()
+            messages = messages + [HumanMessage(
+                "Your previous plan had these problems:\n- " + "\n- ".join(problems) + "\nReturn a corrected plan."
+            )]
+        raise StrategyError("Could not get a valid strategy from the LLM:\n- " + "\n- ".join(problems))

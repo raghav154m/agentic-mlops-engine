@@ -1,3 +1,5 @@
+import json
+
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
@@ -25,7 +27,10 @@ class DebuggerAgent:
                        "Fix the broken pipeline.py so the evaluation harness runs it without errors. "
                        "Fix the root cause shown in the traceback; keep everything that already works.\n\n"
                        + PIPELINE_CONTRACT),
-            ("user", """--- BROKEN pipeline.py ---
+            ("user", """--- STRATEGY THE CODE MUST FOLLOW ---
+{strategy_json}
+
+--- BROKEN pipeline.py ---
 {broken_code}
 
 --- ERROR FROM THE LATEST RUN ---
@@ -39,8 +44,10 @@ Return the complete, corrected pipeline.py."""),
         self.chain = self.prompt_template | self.llm | StrOutputParser()
 
     def fix_code(self, broken_code: str, error_logs: str, dataset_path: str, target_column: str,
-                 problem_type: str, identifier_columns: list[str], previous_attempts: list[dict]) -> str:
+                 problem_type: str, identifier_columns: list[str], previous_attempts: list[dict],
+                 strategy: dict) -> str:
         raw_response = self.chain.invoke({
+            "strategy_json": json.dumps(strategy, indent=2),
             "broken_code": broken_code,
             "error_logs": tail(error_logs),
             "history": format_history(previous_attempts),

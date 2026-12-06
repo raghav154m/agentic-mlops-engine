@@ -1,5 +1,5 @@
 import os
-import json
+from xml.sax.saxutils import escape
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle
@@ -84,7 +84,7 @@ def generate_pdf_report(
     if metrics:
         story.append(Paragraph("2. Model Performance (cross-validated)", section_style))
         story.append(Paragraph(
-            f"Estimator: <b>{metrics.get('estimator')}</b>, {metrics.get('cv_folds')}-fold cross-validation "
+            f"Selected model: <b>{metrics.get('estimator')}</b>, nested {metrics.get('cv_folds')}-fold cross-validation "
             f"on {metrics.get('rows')} rows. Primary metric: <b>{metrics.get('primary_metric')}</b>.",
             body_style,
         ))
@@ -105,23 +105,48 @@ def generate_pdf_report(
         story.append(Paragraph(f"<b>{verdict}</b>", body_style))
         story.append(Spacer(1, 10))
 
-    # Section 3: Strategy
-    story.append(Paragraph("3. LLM Transformation Strategy", section_style))
-    strat = strategy.get("data_strategy", {})
-    
-    for category, header in [("data_cleaning", "Data Cleaning"), ("feature_engineering", "Feature Engineering"), ("model_selection", "Model Selection")]:
-        steps = strat.get(category, {}).get("steps", [])
-        if steps:
-            story.append(Paragraph(f"<b>{header}:</b>", body_style))
-            for s in steps:
-                step_name = s.get("step", "")
-                desc = s.get("description", "")
-                cols = ", ".join(s.get("column_names", []))
-                story.append(Paragraph(f"• <i>{step_name}</i> ({cols}): {desc}", body_style))
-            story.append(Spacer(1, 6))
-    model_selection = strat.get("model_selection", {})
-    if model_selection.get("algorithm"):
-        story.append(Paragraph(f"<b>Model selection:</b> {model_selection['algorithm']}", body_style))
+    # Section 3: Candidate comparison
+    candidates = metrics.get("candidates") if metrics else None
+    if candidates:
+        primary = metrics.get("primary_metric")
+        story.append(Paragraph("3. Candidate Models", section_style))
+        story.append(Paragraph(
+            f"Each candidate was cross-validated on all rows; the best on {primary} was kept. "
+            "The scores in section 2 come from nested cross-validation, which also accounts for this choice.",
+            body_style,
+        ))
+        rows = [["Model", primary, "Selected"]]
+        for name, scores in candidates.items():
+            rows.append([name, f"{scores.get(primary, float('nan')):.4f}", "yes" if name == metrics.get("estimator") else ""])
+        ct = Table(rows, colWidths=[220, 120, 80])
+        ct.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor("#E2E8F0")),
+            ('GRID', (0, 0), (-1, -1), 0.5, colors.HexColor("#CBD5E0")),
+            ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ]))
+        story.append(Spacer(1, 4))
+        story.append(ct)
+        story.append(Spacer(1, 10))
+
+    # Section 4: Strategy chosen by the LLM
+    if strategy:
+        story.append(Paragraph("4. Strategy", section_style))
+        story.append(Paragraph(escape(strategy.get("rationale", "")), body_style))
+        story.append(Spacer(1, 4))
+        facts = [
+            ("Dropped columns", ", ".join(strategy.get("columns_to_drop", [])) or "none"),
+            ("Text converted to numbers", ", ".join(strategy.get("text_number_columns", [])) or "none"),
+            ("Numeric columns", f"impute {strategy.get('numeric_imputation')}, scale {strategy.get('numeric_scaling')}"),
+            ("Categorical columns", f"{strategy.get('categorical_encoding')} encoding"),
+        ]
+        for label, value in facts:
+            story.append(Paragraph(f"• <b>{label}:</b> {escape(str(value))}", body_style))
+        for step in strategy.get("feature_engineering", []):
+            story.append(Paragraph(
+                f"• <b>New feature {escape(step.get('name', ''))}:</b> {escape(step.get('description', ''))}", body_style))
+        for c in strategy.get("candidate_models", []):
+            story.append(Paragraph(
+                f"• <b>Candidate {escape(c.get('algorithm', ''))}:</b> {escape(c.get('reason', ''))}", body_style))
 
     doc.build(story)
     return output_path

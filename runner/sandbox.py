@@ -26,8 +26,8 @@ from typing import Optional, Sequence, Tuple
 
 HARNESS_PATH = Path(__file__).resolve().parent / "harness.py"
 DOCKER_DIR = Path(__file__).resolve().parent.parent / "docker"
-REQUIRED_FUNCTIONS = ("load_data", "build_pipeline")
-DEFAULT_TIMEOUT = 120
+REQUIRED_FUNCTIONS = ("load_data", "build_preprocessor")
+DEFAULT_TIMEOUT = 300
 
 DEFAULT_IMAGE = "agentic-mlops-sandbox:latest"
 CONTAINER_WORKDIR = "/work"
@@ -171,10 +171,12 @@ def check_generated_code(code: str) -> Optional[str]:
     return None
 
 
-def run_pipeline(run_dir: str, problem_type: str, dataset_path: Optional[str] = None,
-                 timeout: int = DEFAULT_TIMEOUT, backend: Optional[str] = None
-                 ) -> Tuple[bool, str, str, Optional[dict]]:
+def run_pipeline(run_dir: str, problem_type: str, candidates: Sequence[str],
+                 dataset_path: Optional[str] = None, timeout: int = DEFAULT_TIMEOUT,
+                 backend: Optional[str] = None) -> Tuple[bool, str, str, Optional[dict]]:
     """Check pipeline.py, run the evaluation harness on it and verify the outputs.
+
+    ``candidates`` are the model names from the strategy; the harness compares them.
 
     Returns (succeeded, stdout, stderr, metrics). Success means the harness
     exited cleanly AND wrote a readable metrics.json AND a non-empty model.joblib.
@@ -187,6 +189,7 @@ def run_pipeline(run_dir: str, problem_type: str, dataset_path: Optional[str] = 
 
     # Fresh copy of the harness each attempt, and no stale outputs from a previous attempt.
     shutil.copy(HARNESS_PATH, run / "evaluate.py")
+    (run / "candidates.json").write_text(json.dumps({"candidates": list(candidates)}, indent=2), encoding="utf-8")
     for name in ("metrics.json", "model.joblib"):
         (run / name).unlink(missing_ok=True)
 

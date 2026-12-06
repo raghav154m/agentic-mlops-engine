@@ -9,7 +9,7 @@ import textwrap
 import pytest
 
 from runner import sandbox
-from tests.pipelines import GOOD_PIPELINE, SAMPLE
+from tests.pipelines import CANDIDATES, GOOD_PIPELINE, SAMPLE
 
 pytestmark = pytest.mark.skipif(not sandbox.docker_available(), reason="Docker is not running")
 
@@ -32,11 +32,16 @@ def run_in_docker(tmp_path, code, **kwargs):
     run_dir = tmp_path / "run"
     run_dir.mkdir()
     (run_dir / "pipeline.py").write_text(code)
-    return sandbox.run_pipeline(str(run_dir), "classification", dataset_path=str(SAMPLE), backend="docker", **kwargs)
+    return sandbox.run_pipeline(str(run_dir), "classification", ["LogisticRegression"],
+                                dataset_path=str(SAMPLE), backend="docker", **kwargs)
 
 
 def test_good_pipeline_runs_in_docker(tmp_path):
-    ok, stdout, stderr, metrics = run_in_docker(tmp_path, GOOD_PIPELINE)
+    run_dir = tmp_path / "run"
+    run_dir.mkdir()
+    (run_dir / "pipeline.py").write_text(GOOD_PIPELINE)
+    ok, stdout, stderr, metrics = sandbox.run_pipeline(
+        str(run_dir), "classification", CANDIDATES, dataset_path=str(SAMPLE), backend="docker")
     assert ok, stderr
     assert metrics["beats_baseline"] is True
     assert (tmp_path / "run" / "model.joblib").exists()

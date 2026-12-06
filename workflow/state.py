@@ -13,7 +13,10 @@ class MLOpsState(TypedDict, total=False):
     sandbox: str                    # "docker" | "process": where generated code runs
     profile: Dict[str, Any]
     # Agents
-    strategy: Dict[str, Any]
+    strategy: Dict[str, Any]        # validated agents.schemas.Strategy, as a dict
+    require_approval: bool          # pause after planning for a person to approve the strategy
+    strategy_approved: bool
+    review_feedback: Optional[str]  # reviewer's reason for rejecting the last strategy
     generated_code: str
     script_path: str
     # Sandbox results
