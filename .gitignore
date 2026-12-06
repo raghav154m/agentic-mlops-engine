@@ -25,3 +25,8 @@ artifacts/
 
 # OS
 .DS_Store
+
+# Benchmark: downloaded data and bulky per-run folders (summaries and charts are committed)
+benchmark/data/
+benchmark/results/*/logs/
+benchmark/results/*/reference/

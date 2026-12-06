@@ -27,7 +27,7 @@ from typing import Optional, Sequence, Tuple
 HARNESS_PATH = Path(__file__).resolve().parent / "harness.py"
 DOCKER_DIR = Path(__file__).resolve().parent.parent / "docker"
 REQUIRED_FUNCTIONS = ("load_data", "build_preprocessor")
-DEFAULT_TIMEOUT = 300
+DEFAULT_TIMEOUT = int(os.getenv("SANDBOX_TIMEOUT", "300"))  # seconds per evaluation
 
 DEFAULT_IMAGE = "agentic-mlops-sandbox:latest"
 CONTAINER_WORKDIR = "/work"
