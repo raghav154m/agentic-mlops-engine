@@ -93,6 +93,7 @@ def run_agent(csv_path: Path, target: str, log_path: Path) -> dict:
         "run_dir": final.get("run_dir"),
         "candidates": [c["algorithm"] for c in final.get("strategy", {}).get("candidate_models", [])],
         "dropped_columns": final.get("strategy", {}).get("columns_to_drop", []),
+        "strategy_warnings": final.get("strategy", {}).get("warnings", []),
     }
     if not final.get("execution_status"):
         return {**result, "status": "pipeline_failed", "error": last_line(final.get("stderr", ""))}
@@ -270,6 +271,7 @@ def main(argv: Optional[list[str]] = None) -> Path:
     parser.add_argument("--resume", help="Results folder of an earlier run: skip datasets already done there")
     parser.add_argument("--retry-errors", action="store_true",
                         help="With --resume, rerun datasets that hit rate-limit/network errors")
+    parser.add_argument("--rerun", help="With --resume, comma-separated datasets to run again whatever their result")
     parser.add_argument("--pause", type=float, default=20, help="Seconds to wait between datasets (LLM rate limits)")
     parser.add_argument("--max-rows", type=int, default=DEFAULT_MAX_ROWS)
     parser.add_argument("--list", action="store_true", help="List the datasets and exit")
@@ -285,8 +287,10 @@ def main(argv: Optional[list[str]] = None) -> Path:
     (out_dir / "logs").mkdir(parents=True, exist_ok=True)
 
     previous = {r["dataset"]: r for r in load_results(out_dir)}
-    if args.retry_errors:
-        previous = {k: v for k, v in previous.items() if v.get("status") != "error"}
+    rerun = {n.strip() for n in (args.rerun or "").split(",") if n.strip()}
+    if args.retry_errors or rerun:
+        previous = {k: v for k, v in previous.items()
+                    if k not in rerun and not (args.retry_errors and v.get("status") == "error")}
         kept = list(previous.values())
         (out_dir / "results.jsonl").write_text("".join(json.dumps(r) + "\n" for r in kept), encoding="utf-8")
     todo = [s for s in specs if s.name not in previous]

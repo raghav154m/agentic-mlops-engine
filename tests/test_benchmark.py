@@ -81,6 +81,13 @@ def test_resume_skips_finished_datasets(offline):
     assert [r["dataset"] for r in rows] == ["iris", "wine"]
 
 
+def test_rerun_replaces_a_finished_dataset(offline):
+    out = bench.main(["--only", "iris,wine", "--pause", "0"])
+    bench.main(["--only", "iris,wine", "--pause", "0", "--resume", str(out), "--rerun", "wine"])
+    rows = [json.loads(line) for line in (out / "results.jsonl").read_text().splitlines()]
+    assert sorted(r["dataset"] for r in rows) == ["iris", "wine"]
+
+
 def test_rate_limits_are_recorded_as_errors_and_can_be_retried(offline, monkeypatch):
     monkeypatch.setattr(graph, "StrategyAgent", FailingStrategyAgent)
     out = bench.main(["--only", "iris", "--pause", "0"])
