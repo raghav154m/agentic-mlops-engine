@@ -107,7 +107,10 @@ def execute_script(
         return False, "", f"Script not found at path: {script_path}"
     try:
         process = subprocess.run(
-            [sys.executable, str(script_path), *args],
+            # -B: never write or trust .pyc caches. Python checks a cache against the source's
+            # size and modification time to the second, so a same-length fix written within the
+            # same second (Churn -> churn) would silently run the old compiled code.
+            [sys.executable, "-B", str(script_path), *args],
             capture_output=True, text=True, timeout=timeout, cwd=cwd,
         )
         return process.returncode == 0, process.stdout, process.stderr
@@ -143,7 +146,7 @@ def docker_run_command(run_dir: str, dataset_path: Optional[str], script: str,
         data = str(Path(dataset_path).resolve())
         cmd += ["-v", f"{data}:{data}:ro"]
     # Note: no -e flags. Host environment variables (API keys) are never passed in.
-    cmd += [sandbox_image(), "python", script, *args]
+    cmd += [sandbox_image(), "python", "-B", script, *args]  # -B: no stale .pyc (see execute_script)
     return cmd
 
 
@@ -213,6 +216,7 @@ def run_pipeline(run_dir: str, problem_type: str, candidates: Sequence[str],
     config = {"candidates": list(candidates), "dataset_path": str(Path(dataset_path).resolve()),
               "preprocessing": dict(preprocessing or {})}
     (run / "candidates.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
+    shutil.rmtree(run / "__pycache__", ignore_errors=True)  # in case an older run left a cache behind
     for name in ("metrics.json", "model.joblib"):
         (run / name).unlink(missing_ok=True)
 
