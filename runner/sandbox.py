@@ -1,15 +1,87 @@
+"""Running LLM-generated code safely.
+
+Two backends:
+
+* ``docker`` (default when Docker is available): each run happens in a fresh
+  container with no network, a read-only filesystem, CPU/memory/process limits,
+  no Linux capabilities and no environment variables from the host, so the
+  generated code cannot reach the internet, read your API key or touch files
+  outside its run folder. The dataset is mounted read-only.
+* ``process``: a plain subprocess with a timeout. Fast and dependency-free,
+  but the code has the same access as you. Meant for development and tests.
+
+Choose with the SANDBOX environment variable: ``docker``, ``process`` or
+``auto`` (the default: Docker if it is running, otherwise process with a warning).
+"""
 import ast
 import json
+import os
 import shutil
 import subprocess
 import sys
+import uuid
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional, Sequence, Tuple
 
 HARNESS_PATH = Path(__file__).resolve().parent / "harness.py"
+DOCKER_DIR = Path(__file__).resolve().parent.parent / "docker"
 REQUIRED_FUNCTIONS = ("load_data", "build_pipeline")
 DEFAULT_TIMEOUT = 120
 
+DEFAULT_IMAGE = "agentic-mlops-sandbox:latest"
+CONTAINER_WORKDIR = "/work"
+
+
+def sandbox_image() -> str:
+    return os.getenv("SANDBOX_IMAGE", DEFAULT_IMAGE)
+
+
+# --- Backend selection -------------------------------------------------------
+
+@lru_cache(maxsize=1)
+def docker_available() -> bool:
+    """True if the docker CLI exists and the daemon answers."""
+    if not shutil.which("docker"):
+        return False
+    try:
+        return subprocess.run(["docker", "info"], capture_output=True, timeout=15).returncode == 0
+    except (subprocess.TimeoutExpired, OSError):
+        return False
+
+
+def sandbox_backend() -> str:
+    choice = os.getenv("SANDBOX", "auto").strip().lower()
+    if choice not in ("auto", "docker", "process"):
+        raise ValueError(f"SANDBOX must be 'auto', 'docker' or 'process', not {choice!r}.")
+    if choice == "docker" and not docker_available():
+        raise RuntimeError("SANDBOX=docker but Docker is not running. Start Docker Desktop and try again.")
+    if choice == "auto":
+        if docker_available():
+            return "docker"
+        print("⚠️ [Sandbox] Docker is not running: generated code will run as a plain process "
+              "with full access to this machine. Start Docker Desktop for isolation.")
+        return "process"
+    return choice
+
+
+def ensure_image(image: str) -> None:
+    """Build the default sandbox image on first use. Custom images must already exist."""
+    exists = subprocess.run(["docker", "image", "inspect", image], capture_output=True).returncode == 0
+    if exists:
+        return
+    if image != DEFAULT_IMAGE:
+        raise RuntimeError(f"Sandbox image {image!r} not found. Build or pull it first.")
+    print(f"🐳 [Sandbox] Building the sandbox image {image} (first run only, takes a minute)...")
+    build = subprocess.run(
+        ["docker", "build", "-t", image, "-f", str(DOCKER_DIR / "sandbox.Dockerfile"), str(DOCKER_DIR)],
+        capture_output=True, text=True,
+    )
+    if build.returncode != 0:
+        raise RuntimeError(f"Building the sandbox image failed:\n{build.stderr[-3000:]}")
+
+
+# --- Process backend ---------------------------------------------------------
 
 def execute_script(
     script_path: str,
@@ -17,20 +89,13 @@ def execute_script(
     cwd: Optional[str] = None,
     timeout: int = DEFAULT_TIMEOUT,
 ) -> Tuple[bool, str, str]:
-    """Run a Python script in a separate process with a timeout.
-
-    Returns (succeeded, stdout, stderr). Note: this is process isolation only;
-    the script has the same file and network access as the caller.
-    """
+    """Run a Python script as a plain subprocess with a timeout. Returns (ok, stdout, stderr)."""
     if not Path(script_path).exists():
         return False, "", f"Script not found at path: {script_path}"
     try:
         process = subprocess.run(
             [sys.executable, str(script_path), *args],
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            cwd=cwd,
+            capture_output=True, text=True, timeout=timeout, cwd=cwd,
         )
         return process.returncode == 0, process.stdout, process.stderr
     except subprocess.TimeoutExpired:
@@ -38,6 +103,57 @@ def execute_script(
     except Exception as e:  # noqa: BLE001 - report any launch failure to the debugger
         return False, "", str(e)
 
+
+# --- Docker backend ----------------------------------------------------------
+
+def docker_run_command(run_dir: str, dataset_path: Optional[str], script: str,
+                       args: Sequence[str], name: str) -> list[str]:
+    """The exact `docker run` command, with every restriction spelled out."""
+    cmd = [
+        "docker", "run", "--rm", "--name", name,
+        "--network", "none",                       # no internet, no local network
+        "--read-only",                             # container filesystem is read-only...
+        "--tmpfs", "/tmp:rw,size=256m",            # ...except a small scratch space
+        "--cap-drop", "ALL",                       # no Linux capabilities
+        "--security-opt", "no-new-privileges",
+        "--pids-limit", "256",                     # no fork bombs
+        "--memory", os.getenv("SANDBOX_MEMORY", "2g"),
+        "--cpus", os.getenv("SANDBOX_CPUS", "2"),
+        "-v", f"{Path(run_dir).resolve()}:{CONTAINER_WORKDIR}:rw",  # the only writable host folder
+        "-w", CONTAINER_WORKDIR,
+    ]
+    if hasattr(os, "getuid"):
+        # Write output files as the current user, so they are not owned by root on Linux.
+        cmd += ["--user", f"{os.getuid()}:{os.getgid()}"]
+    if dataset_path:
+        # Mounted at the same path so pipeline.py's pd.read_csv(...) works unchanged.
+        data = str(Path(dataset_path).resolve())
+        cmd += ["-v", f"{data}:{data}:ro"]
+    # Note: no -e flags. Host environment variables (API keys) are never passed in.
+    cmd += [sandbox_image(), "python", script, *args]
+    return cmd
+
+
+def execute_in_docker(run_dir: str, dataset_path: Optional[str], script: str,
+                      args: Sequence[str] = (), timeout: int = DEFAULT_TIMEOUT) -> Tuple[bool, str, str]:
+    """Run `python <script>` from the run folder inside a locked-down container."""
+    ensure_image(sandbox_image())
+    name = f"mlops-sandbox-{uuid.uuid4().hex[:12]}"
+    try:
+        process = subprocess.run(
+            docker_run_command(run_dir, dataset_path, script, args, name),
+            capture_output=True, text=True, timeout=timeout,
+        )
+        stderr = process.stderr
+        if process.returncode == 137:
+            stderr += "\nThe container was killed, most likely for using more memory than allowed."
+        return process.returncode == 0, process.stdout, stderr
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        return False, "", f"Execution timed out after {timeout} seconds."
+
+
+# --- Generated-code checks and the evaluation run ----------------------------
 
 def check_generated_code(code: str) -> Optional[str]:
     """Cheap static checks before running anything. Returns an error message or None."""
@@ -55,7 +171,9 @@ def check_generated_code(code: str) -> Optional[str]:
     return None
 
 
-def run_pipeline(run_dir: str, problem_type: str, timeout: int = DEFAULT_TIMEOUT) -> Tuple[bool, str, str, Optional[dict]]:
+def run_pipeline(run_dir: str, problem_type: str, dataset_path: Optional[str] = None,
+                 timeout: int = DEFAULT_TIMEOUT, backend: Optional[str] = None
+                 ) -> Tuple[bool, str, str, Optional[dict]]:
     """Check pipeline.py, run the evaluation harness on it and verify the outputs.
 
     Returns (succeeded, stdout, stderr, metrics). Success means the harness
@@ -72,9 +190,11 @@ def run_pipeline(run_dir: str, problem_type: str, timeout: int = DEFAULT_TIMEOUT
     for name in ("metrics.json", "model.joblib"):
         (run / name).unlink(missing_ok=True)
 
-    ok, stdout, stderr = execute_script(
-        str(run / "evaluate.py"), args=["--problem-type", problem_type], cwd=str(run), timeout=timeout
-    )
+    args = ["--problem-type", problem_type]
+    if (backend or sandbox_backend()) == "docker":
+        ok, stdout, stderr = execute_in_docker(str(run), dataset_path, "evaluate.py", args, timeout)
+    else:
+        ok, stdout, stderr = execute_script(str(run / "evaluate.py"), args=args, cwd=str(run), timeout=timeout)
     if not ok:
         return False, stdout, stderr, None
 

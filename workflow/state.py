@@ -10,6 +10,7 @@ class MLOpsState(TypedDict, total=False):
     # Set up by the profiler
     run_dir: str                    # runs/<timestamp>-<id>/: every file this run writes
     problem_type: str               # "classification" | "regression", decided in code
+    sandbox: str                    # "docker" | "process": where generated code runs
     profile: Dict[str, Any]
     # Agents
     strategy: Dict[str, Any]

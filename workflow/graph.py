@@ -10,7 +10,7 @@ from agents.debugger_agent import DebuggerAgent
 from agents.strategy_agent import StrategyAgent
 from exporter.report_generator import generate_pdf_report
 from profiler.dataset_profiler import DatasetProfiler
-from runner.sandbox import run_pipeline
+from runner.sandbox import run_pipeline, sandbox_backend
 from workflow.state import MLOpsState
 
 RUNS_DIR = Path("runs")
@@ -36,8 +36,10 @@ def profiler_node(state: MLOpsState) -> dict:
     profile = DatasetProfiler(dataset_path).generate_profile(target_column=state["target_column"])
     problem_type = profile["target"]["problem_type"]
     run_dir = state.get("run_dir") or new_run_dir()
-    print(f"   Problem type: {problem_type}  |  Run folder: {run_dir}")
-    return {"dataset_path": dataset_path, "profile": profile, "problem_type": problem_type, "run_dir": run_dir}
+    sandbox = state.get("sandbox") or sandbox_backend()
+    print(f"   Problem type: {problem_type}  |  Sandbox: {sandbox}  |  Run folder: {run_dir}")
+    return {"dataset_path": dataset_path, "profile": profile, "problem_type": problem_type,
+            "run_dir": run_dir, "sandbox": sandbox}
 
 
 def strategy_node(state: MLOpsState) -> dict:
@@ -67,7 +69,9 @@ def coder_node(state: MLOpsState) -> dict:
 def sandbox_node(state: MLOpsState) -> dict:
     attempt = state.get("retry_count", 0) + 1
     print(f"\n⚙️ [Node 4: Sandbox Runner] Evaluating pipeline.py (attempt {attempt})...")
-    success, stdout, stderr, metrics = run_pipeline(state["run_dir"], state["problem_type"])
+    success, stdout, stderr, metrics = run_pipeline(
+        state["run_dir"], state["problem_type"], dataset_path=state["dataset_path"], backend=state.get("sandbox")
+    )
 
     if success:
         print("✅ Pipeline trained and evaluated successfully.")
