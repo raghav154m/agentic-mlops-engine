@@ -94,8 +94,8 @@ def test_agent_retries_once_with_the_problems_listed():
 
 
 def test_agent_fails_loudly_instead_of_using_a_default_plan():
-    llm = ScriptedLLM(ValueError("not JSON"), strategy(columns_to_drop=["nope"]))
-    with pytest.raises(StrategyError, match="nope"):
+    llm = ScriptedLLM(ValueError("not JSON"), ValueError("still not JSON"))
+    with pytest.raises(StrategyError, match="did not match the required format"):
         StrategyAgent(llm=llm).generate_strategy(PROFILE, "churn", "classification")
 
 
@@ -107,3 +107,29 @@ def test_prompt_offers_only_models_for_the_task_and_includes_feedback():
     assert "RandomForestClassifier" in text and "Ridge" not in text
     assert "Prefer interpretable models" in text and '"rationale": "old"' in text
     assert '"identifier": true' in text  # customer_id flagged for the planner
+
+
+def test_optional_parts_with_unknown_columns_are_dropped_after_the_retry():
+    """kc1 in the benchmark: the LLM twice used 'iv' for a column really named 'iv(g)'."""
+    bad = strategy(
+        columns_to_drop=["nope"],
+        feature_engineering=[
+            {"name": "ok_feature", "columns": ["monthly_charges"], "description": "fine"},
+            {"name": "bad_feature", "columns": ["iv"], "description": "unknown column"},
+            {"name": "builds_on_bad", "columns": ["bad_feature"], "description": "depends on the bad one"},
+        ],
+    )
+    result = StrategyAgent(llm=ScriptedLLM(bad, bad)).generate_strategy(PROFILE, "churn", "classification")
+    assert [f["name"] for f in result["feature_engineering"]] == ["ok_feature"]
+    assert result["columns_to_drop"] == []
+    assert len(result["warnings"]) == 3 and any("'iv'" in w for w in result["warnings"])
+
+
+def test_model_problems_still_fail_the_run():
+    bad = strategy(candidate_models=[{"algorithm": "Ridge", "reason": "x"}, {"algorithm": "LogisticRegression", "reason": "y"}])
+    with pytest.raises(StrategyError, match="cannot be used for classification"):
+        StrategyAgent(llm=ScriptedLLM(bad, bad)).generate_strategy(PROFILE, "churn", "classification")
+
+
+def test_a_valid_plan_has_no_warnings():
+    assert StrategyAgent(llm=ScriptedLLM(strategy())).generate_strategy(PROFILE, "churn", "classification")["warnings"] == []

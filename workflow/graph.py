@@ -57,6 +57,8 @@ def strategy_node(state: MLOpsState) -> dict:
     models = ", ".join(c["algorithm"] for c in strategy["candidate_models"])
     print(f"   Candidate models: {models}")
     print(f"   Rationale: {strategy['rationale']}")
+    for warning in strategy.get("warnings", []):
+        print(f"   ⚠️ {warning}")
     return {"strategy": strategy, "review_feedback": None}
 
 

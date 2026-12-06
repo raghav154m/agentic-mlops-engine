@@ -86,3 +86,35 @@ def validate_strategy(strategy: Strategy, profile: dict, problem_type: str, targ
     if len(set(names)) != len(names):
         problems.append("candidate_models must all be different algorithms.")
     return problems
+
+
+def drop_invalid_optional_parts(strategy: Strategy, profile: dict, target_column: str) -> tuple[Strategy, list[str]]:
+    """Remove the optional parts of a plan that refer to columns that don't exist.
+
+    Feature steps and the drop/convert lists are refinements: a plan without a
+    broken feature is still a good plan. Returns the repaired plan and a note for
+    each part removed. Model problems are not touched; those still fail the run.
+    """
+    columns = set(profile.get("columns", {}))
+    removed = []
+    kept_lists = {}
+    for field in ("columns_to_drop", "text_number_columns"):
+        kept_lists[field] = []
+        for col in getattr(strategy, field):
+            if col in columns and col != target_column:
+                kept_lists[field].append(col)
+            else:
+                removed.append(f"Ignored '{col}' in {field}: not a usable column.")
+
+    available, steps = set(columns), []
+    for step in strategy.feature_engineering:
+        bad = [c for c in step.columns if c not in available or c == target_column]
+        if bad:
+            removed.append(f"Skipped feature '{step.name}': it uses {', '.join(map(repr, bad))}, "
+                           f"which is not an available column.")
+            continue
+        steps.append(step)
+        available.add(step.name)
+
+    repaired = strategy.model_copy(update={**kept_lists, "feature_engineering": steps})
+    return repaired, removed
