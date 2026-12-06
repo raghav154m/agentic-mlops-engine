@@ -81,6 +81,19 @@ def ensure_image(image: str) -> None:
         raise RuntimeError(f"Building the sandbox image failed:\n{build.stderr[-3000:]}")
 
 
+def timeout_message(timeout: int) -> str:
+    return (f"Execution timed out after {timeout} seconds. The evaluation is too slow, usually because "
+            "one-hot encoding creates too many columns. In load_data, drop free-text and very "
+            "high-cardinality columns (names, addresses, ticket or account numbers).")
+
+
+def worker_count(backend: str) -> int:
+    """Parallel jobs for tree models: the container's CPU limit, or up to 4 local cores."""
+    if backend == "docker":
+        return max(1, int(float(os.getenv("SANDBOX_CPUS", "2"))))
+    return max(1, min(4, os.cpu_count() or 1))
+
+
 # --- Process backend ---------------------------------------------------------
 
 def execute_script(
@@ -99,7 +112,7 @@ def execute_script(
         )
         return process.returncode == 0, process.stdout, process.stderr
     except subprocess.TimeoutExpired:
-        return False, "", f"Execution timed out after {timeout} seconds."
+        return False, "", timeout_message(timeout)
     except Exception as e:  # noqa: BLE001 - report any launch failure to the debugger
         return False, "", str(e)
 
@@ -150,7 +163,7 @@ def execute_in_docker(run_dir: str, dataset_path: Optional[str], script: str,
         return process.returncode == 0, process.stdout, stderr
     except subprocess.TimeoutExpired:
         subprocess.run(["docker", "rm", "-f", name], capture_output=True)
-        return False, "", f"Execution timed out after {timeout} seconds."
+        return False, "", timeout_message(timeout)
 
 
 # --- Generated-code checks and the evaluation run ----------------------------
@@ -164,10 +177,13 @@ def check_generated_code(code: str) -> Optional[str]:
         tree = ast.parse(stripped)
     except SyntaxError as e:
         return f"SyntaxError: {e.msg} (line {e.lineno}): {e.text!r}"
-    defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
-    missing = [name for name in REQUIRED_FUNCTIONS if name not in defined]
+    functions = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    missing = [name for name in REQUIRED_FUNCTIONS if name not in functions]
     if missing:
         return f"ValidationError: pipeline.py must define these functions at top level: {', '.join(missing)}."
+    if len(functions["load_data"].args.args) != 1:
+        return ("ValidationError: load_data must take exactly one argument, dataset_path, and read the CSV with "
+                "pd.read_csv(dataset_path). The harness passes the path; never hardcode it.")
     return None
 
 
@@ -189,12 +205,16 @@ def run_pipeline(run_dir: str, problem_type: str, candidates: Sequence[str],
 
     # Fresh copy of the harness each attempt, and no stale outputs from a previous attempt.
     shutil.copy(HARNESS_PATH, run / "evaluate.py")
-    (run / "candidates.json").write_text(json.dumps({"candidates": list(candidates)}, indent=2), encoding="utf-8")
+    if not dataset_path:
+        raise ValueError("run_pipeline needs dataset_path: the harness passes it to load_data().")
+    config = {"candidates": list(candidates), "dataset_path": str(Path(dataset_path).resolve())}
+    (run / "candidates.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     for name in ("metrics.json", "model.joblib"):
         (run / name).unlink(missing_ok=True)
 
-    args = ["--problem-type", problem_type]
-    if (backend or sandbox_backend()) == "docker":
+    backend = backend or sandbox_backend()
+    args = ["--problem-type", problem_type, "--n-jobs", str(worker_count(backend))]
+    if backend == "docker":
         ok, stdout, stderr = execute_in_docker(str(run), dataset_path, "evaluate.py", args, timeout)
     else:
         ok, stdout, stderr = execute_script(str(run / "evaluate.py"), args=args, cwd=str(run), timeout=timeout)

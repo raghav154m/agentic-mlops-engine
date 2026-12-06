@@ -13,14 +13,12 @@ CLASSIFIERS = (
     "RandomForestClassifier",
     "ExtraTreesClassifier",
     "HistGradientBoostingClassifier",
-    "GradientBoostingClassifier",
 )
 REGRESSORS = (
     "Ridge",
     "RandomForestRegressor",
     "ExtraTreesRegressor",
     "HistGradientBoostingRegressor",
-    "GradientBoostingRegressor",
 )
 MODELS_BY_PROBLEM = {"classification": CLASSIFIERS, "regression": REGRESSORS}
 

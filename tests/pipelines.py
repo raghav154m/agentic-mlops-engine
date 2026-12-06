@@ -33,8 +33,8 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 GOOD_PIPELINE = IMPORTS + f'''
 
-def load_data():
-    df = pd.read_csv(r"{SAMPLE}")
+def load_data(dataset_path):
+    df = pd.read_csv(dataset_path)
     df["discount"] = pd.to_numeric(df["discount"].str.rstrip("%"), errors="coerce")
     df["charges_per_call"] = df["monthly_charges"] / (df["support_calls"] + 1)
     X = df.drop(columns=["churn", "customer_id"])
@@ -47,16 +47,16 @@ BROKEN_PIPELINE = GOOD_PIPELINE.replace('df["churn"]', 'df["Churn"]')
 # Runs fine but can never beat the baseline: the only feature is random noise.
 USELESS_PIPELINE = IMPORTS + f'''
 
-def load_data():
-    df = pd.read_csv(r"{SAMPLE}")
+def load_data(dataset_path):
+    df = pd.read_csv(dataset_path)
     noise = np.random.default_rng(0).normal(size=len(df))
     return pd.DataFrame({{"noise": noise}}), df["churn"]
 ''' + PREPROCESSOR
 
 REGRESSION_PIPELINE = IMPORTS + f'''
 
-def load_data():
-    df = pd.read_csv(r"{SAMPLE_REGRESSION}")
+def load_data(dataset_path):
+    df = pd.read_csv(dataset_path)
     df["area_sqft"] = pd.to_numeric(df["area_sqft"].str.replace(",", ""), errors="coerce")
     X = df.drop(columns=["price_lakhs", "listing_id"])
     return X, df["price_lakhs"]

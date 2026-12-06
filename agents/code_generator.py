@@ -10,15 +10,18 @@ from agents.utils import clean_extracted_code, save_script
 PIPELINE_CONTRACT = """Write a Python module named pipeline.py that defines EXACTLY these two top-level functions,
 implementing the strategy below exactly:
 
-def load_data():
+def load_data(dataset_path):
     \"\"\"Return (X, y): X is a pandas DataFrame of features, y is the target Series.\"\"\"
-    - Read the CSV with: df = pd.read_csv(r"{dataset_path}")
+    - Read the CSV with exactly: df = pd.read_csv(dataset_path)
+      (the harness passes the path; never write a file path yourself)
     - y = df["{target_column}"]; X = all other columns
     - Drop the identifier columns {identifier_columns} and every column in the strategy's columns_to_drop
     - Convert each column in text_number_columns to numbers: strip "%", "," and spaces, then
       pd.to_numeric(..., errors="coerce")
     - Add each feature_engineering step as a new column, computed row by row from the listed columns
       (guard against division by zero). Never use the target or statistics of the whole dataset.
+    - Drop free-text columns with a different value in almost every row (names, addresses, ticket numbers):
+      they cannot be one-hot encoded usefully
     - Do NOT impute, scale, encode or drop rows here: that belongs in the preprocessor (avoids leakage)
 
 def build_preprocessor():
@@ -28,7 +31,7 @@ def build_preprocessor():
       "standard" -> StandardScaler(), "robust" -> RobustScaler(), "none" -> no scaler
     - Categorical columns: make_column_selector(dtype_exclude=np.number) ->
       SimpleImputer(strategy="most_frequent"), then <categorical_encoding>:
-      "onehot" -> OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+      "onehot" -> OneHotEncoder(handle_unknown="infrequent_if_exist", max_categories=20, sparse_output=False)
       "ordinal" -> OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
 
 STRICT RULES:

@@ -5,8 +5,8 @@ import pytest
 
 from runner.sandbox import check_generated_code, execute_script, run_pipeline
 from tests.pipelines import (
-    BROKEN_PIPELINE, CANDIDATES, GOOD_PIPELINE, REGRESSION_CANDIDATES, REGRESSION_PIPELINE, SAMPLE_REGRESSION,
-    USELESS_PIPELINE,
+    BROKEN_PIPELINE, CANDIDATES, GOOD_PIPELINE, REGRESSION_CANDIDATES, REGRESSION_PIPELINE, SAMPLE,
+    SAMPLE_REGRESSION, USELESS_PIPELINE,
 )
 
 
@@ -32,9 +32,9 @@ def test_script_runs_in_given_folder(tmp_path):
     assert ok and stdout.strip() == str(tmp_path)
 
 
-def test_timeout_is_reported(tmp_path):
+def test_timeout_is_reported_with_a_hint_for_the_debugger(tmp_path):
     ok, _, stderr = execute_script(write(tmp_path / "slow.py", "import time\ntime.sleep(5)\n"), timeout=1)
-    assert not ok and "timed out" in stderr
+    assert not ok and "timed out" in stderr and "high-cardinality" in stderr
 
 
 def test_missing_script(tmp_path):
@@ -47,7 +47,8 @@ def test_missing_script(tmp_path):
 @pytest.mark.parametrize("code, expected", [
     ("...", "incomplete"),
     ("def load_data(:\n" + "x = 1\n" * 10, "SyntaxError"),
-    ("def load_data():\n    pass\n" + "x = 1\n" * 10, "build_preprocessor"),
+    ("def load_data(dataset_path):\n    pass\n" + "x = 1\n" * 10, "build_preprocessor"),
+    ("def load_data():\n    pass\ndef build_preprocessor():\n    pass\n" + "x = 1\n" * 10, "never hardcode"),
 ])
 def test_bad_code_is_rejected_before_running(code, expected):
     assert expected in check_generated_code(code)
@@ -65,7 +66,7 @@ def make_run(tmp_path, code):
 
 
 def run(tmp_path, code, problem_type="classification", candidates=CANDIDATES):
-    return run_pipeline(make_run(tmp_path, code), problem_type, candidates)
+    return run_pipeline(make_run(tmp_path, code), problem_type, candidates, dataset_path=str(SAMPLE))
 
 
 def test_good_pipeline_produces_verified_outputs(tmp_path):
@@ -73,7 +74,7 @@ def test_good_pipeline_produces_verified_outputs(tmp_path):
     assert ok, stderr
     assert (tmp_path / "model.joblib").stat().st_size > 0
     assert json.loads((tmp_path / "metrics.json").read_text()) == metrics
-    assert json.loads((tmp_path / "candidates.json").read_text()) == {"candidates": CANDIDATES}
+    assert json.loads((tmp_path / "candidates.json").read_text()) == {"candidates": CANDIDATES, "dataset_path": str(SAMPLE)}
     assert metrics["primary_metric"] == "balanced_accuracy"
     assert metrics["baseline"]["balanced_accuracy"] == 0.5
     assert metrics["beats_baseline"] is True
@@ -144,3 +145,14 @@ def test_stale_outputs_from_an_earlier_attempt_are_removed(tmp_path):
     assert not ok
     assert not (tmp_path / "metrics.json").exists()
     assert not (tmp_path / "model.joblib").exists()
+
+
+def test_single_candidate_runs(tmp_path):
+    ok, _, stderr, metrics = run(tmp_path, GOOD_PIPELINE, candidates=["LogisticRegression"])
+    assert ok, stderr
+    assert metrics["picks_per_outer_fold"] == ["LogisticRegression"] * metrics["cv_folds"]
+
+
+def test_dataset_path_is_required(tmp_path):
+    with pytest.raises(ValueError, match="dataset_path"):
+        run_pipeline(make_run(tmp_path, GOOD_PIPELINE), "classification", CANDIDATES)

@@ -4,10 +4,10 @@ This file is copied into every run folder as ``evaluate.py`` and executed in the
 sandbox next to the generated ``pipeline.py`` and ``candidates.json``.
 The LLM only writes ``pipeline.py``, which must define:
 
-    load_data()          -> (X, y)               features and target, identifiers removed
+    load_data(dataset_path) -> (X, y)            features and target, identifiers removed
     build_preprocessor() -> ColumnTransformer    unfitted preprocessing, no model
 
-``candidates.json`` lists the models the strategy chose. This harness builds
+``candidates.json`` holds the dataset path and the models the strategy chose. This harness builds
 each one with fixed, sensible settings, puts it after the preprocessor,
 cross-validates it, and keeps the best on the primary metric.
 
@@ -20,6 +20,7 @@ Usage (from inside the run folder): python evaluate.py --problem-type classifica
 """
 import argparse
 import importlib
+import inspect
 import json
 import sys
 import warnings
@@ -30,8 +31,8 @@ import pandas as pd
 from sklearn.base import clone, is_classifier, is_regressor
 from sklearn.dummy import DummyClassifier, DummyRegressor
 from sklearn.ensemble import (
-    ExtraTreesClassifier, ExtraTreesRegressor, GradientBoostingClassifier, GradientBoostingRegressor,
-    HistGradientBoostingClassifier, HistGradientBoostingRegressor, RandomForestClassifier, RandomForestRegressor,
+    ExtraTreesClassifier, ExtraTreesRegressor, HistGradientBoostingClassifier, HistGradientBoostingRegressor,
+    RandomForestClassifier, RandomForestRegressor,
 )
 from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import get_scorer
@@ -52,27 +53,33 @@ RANDOM_STATE = 42
 
 # Every model the strategy may choose, with fixed settings. Imbalanced classes
 # are handled with class_weight="balanced" wherever the model supports it.
-MODELS = {
-    "classification": {
-        "LogisticRegression": lambda: LogisticRegression(max_iter=2000, class_weight="balanced"),
-        "RandomForestClassifier": lambda: RandomForestClassifier(
-            n_estimators=300, min_samples_leaf=2, class_weight="balanced", random_state=RANDOM_STATE),
-        "ExtraTreesClassifier": lambda: ExtraTreesClassifier(
-            n_estimators=300, min_samples_leaf=2, class_weight="balanced", random_state=RANDOM_STATE),
-        "HistGradientBoostingClassifier": lambda: HistGradientBoostingClassifier(
-            class_weight="balanced", random_state=RANDOM_STATE),
-        "GradientBoostingClassifier": lambda: GradientBoostingClassifier(random_state=RANDOM_STATE),
-    },
-    "regression": {
-        "Ridge": lambda: Ridge(),
-        "RandomForestRegressor": lambda: RandomForestRegressor(
-            n_estimators=300, min_samples_leaf=2, random_state=RANDOM_STATE),
-        "ExtraTreesRegressor": lambda: ExtraTreesRegressor(
-            n_estimators=300, min_samples_leaf=2, random_state=RANDOM_STATE),
-        "HistGradientBoostingRegressor": lambda: HistGradientBoostingRegressor(random_state=RANDOM_STATE),
-        "GradientBoostingRegressor": lambda: GradientBoostingRegressor(random_state=RANDOM_STATE),
-    },
-}
+def make_models(n_jobs: int) -> dict:
+    """Every model the strategy may choose, with fixed settings. Imbalanced classes are
+    handled with class_weight="balanced" wherever the model supports it."""
+    return {
+        "classification": {
+            "LogisticRegression": lambda: LogisticRegression(max_iter=2000, class_weight="balanced"),
+            "RandomForestClassifier": lambda: RandomForestClassifier(
+                n_estimators=200, min_samples_leaf=2, class_weight="balanced", n_jobs=n_jobs,
+                random_state=RANDOM_STATE),
+            "ExtraTreesClassifier": lambda: ExtraTreesClassifier(
+                n_estimators=200, min_samples_leaf=2, class_weight="balanced", n_jobs=n_jobs,
+                random_state=RANDOM_STATE),
+            "HistGradientBoostingClassifier": lambda: HistGradientBoostingClassifier(
+                class_weight="balanced", random_state=RANDOM_STATE),
+        },
+        "regression": {
+            "Ridge": lambda: Ridge(),
+            "RandomForestRegressor": lambda: RandomForestRegressor(
+                n_estimators=200, min_samples_leaf=2, n_jobs=n_jobs, random_state=RANDOM_STATE),
+            "ExtraTreesRegressor": lambda: ExtraTreesRegressor(
+                n_estimators=200, min_samples_leaf=2, n_jobs=n_jobs, random_state=RANDOM_STATE),
+            "HistGradientBoostingRegressor": lambda: HistGradientBoostingRegressor(random_state=RANDOM_STATE),
+        },
+    }
+
+
+MODELS = make_models(n_jobs=1)
 
 
 def fail(message: str) -> None:
@@ -87,11 +94,13 @@ def load_contract():
     for name in ("load_data", "build_preprocessor"):
         if not callable(getattr(pipeline, name, None)):
             fail(f"pipeline.py must define a function named {name}().")
+    if len(inspect.signature(pipeline.load_data).parameters) != 1:
+        fail("load_data must take exactly one argument, dataset_path, and read it with pd.read_csv(dataset_path).")
     return pipeline
 
 
-def get_data(pipeline):
-    data = pipeline.load_data()
+def get_data(pipeline, dataset_path: str):
+    data = pipeline.load_data(dataset_path)
     if not (isinstance(data, tuple) and len(data) == 2):
         fail("load_data() must return a tuple (X, y).")
     X, y = data
@@ -108,16 +117,17 @@ def get_data(pipeline):
     return X, y
 
 
-def load_candidates(problem_type: str) -> list[str]:
+def load_config(problem_type: str) -> tuple[list[str], str]:
     try:
         with open("candidates.json", encoding="utf-8") as f:
-            names = json.load(f)["candidates"]
+            config = json.load(f)
+        names, dataset_path = config["candidates"], config["dataset_path"]
     except (OSError, ValueError, KeyError) as e:
         fail(f"candidates.json is missing or invalid ({e}).")
     unknown = [n for n in names if n not in MODELS[problem_type]]
     if unknown or not names:
         fail(f"Unknown {problem_type} models in candidates.json: {unknown}. Allowed: {list(MODELS[problem_type])}.")
-    return names
+    return names, dataset_path
 
 
 def get_preprocessor(pipeline):
@@ -178,8 +188,11 @@ def nested_evaluation(problem_type, candidates, preprocessor, X, y, scoring, pri
     model_folds, baseline_folds, picks = [], [], []
     for train, test in outer.split(X, y):
         X_tr, y_tr, X_te, y_te = X.iloc[train], y.iloc[train], X.iloc[test], y.iloc[test]
-        inner = make_cv(problem_type, y_tr, max_folds=INNER_FOLDS)
-        pick, _ = select_best(problem_type, candidates, preprocessor, X_tr, y_tr, inner, scoring, primary)
+        if len(candidates) == 1:
+            pick = candidates[0]  # nothing to choose, so no inner CV needed
+        else:
+            inner = make_cv(problem_type, y_tr, max_folds=INNER_FOLDS)
+            pick, _ = select_best(problem_type, candidates, preprocessor, X_tr, y_tr, inner, scoring, primary)
         picks.append(pick)
         model_folds.append(score_on(build(problem_type, pick, preprocessor).fit(X_tr, y_tr), X_te, y_te, scoring))
         baseline = DummyClassifier(strategy="most_frequent") if problem_type == "classification" else DummyRegressor()
@@ -203,12 +216,16 @@ def summarize(cv_results: dict, scoring: dict) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--problem-type", choices=list(PRIMARY_METRIC), required=True)
-    problem_type = parser.parse_args().problem_type
+    parser.add_argument("--n-jobs", type=int, default=1, help="Parallel jobs for tree models")
+    args = parser.parse_args()
+    problem_type = args.problem_type
     warnings.filterwarnings("ignore")
+    global MODELS
+    MODELS = make_models(n_jobs=args.n_jobs)
 
     pipeline = load_contract()
-    candidates = load_candidates(problem_type)
-    X, y = get_data(pipeline)
+    candidates, dataset_path = load_config(problem_type)
+    X, y = get_data(pipeline, dataset_path)
     preprocessor = get_preprocessor(pipeline)
 
     scoring = dict(SCORING[problem_type])
