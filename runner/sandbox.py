@@ -26,7 +26,7 @@ from typing import Optional, Sequence, Tuple
 
 HARNESS_PATH = Path(__file__).resolve().parent / "harness.py"
 DOCKER_DIR = Path(__file__).resolve().parent.parent / "docker"
-REQUIRED_FUNCTIONS = ("load_data", "build_preprocessor")
+REQUIRED_FUNCTIONS = ("load_data",)
 DEFAULT_TIMEOUT = int(os.getenv("SANDBOX_TIMEOUT", "300"))  # seconds per evaluation
 
 DEFAULT_IMAGE = "agentic-mlops-sandbox:latest"
@@ -171,7 +171,7 @@ def execute_in_docker(run_dir: str, dataset_path: Optional[str], script: str,
 def check_generated_code(code: str) -> Optional[str]:
     """Cheap static checks before running anything. Returns an error message or None."""
     stripped = (code or "").strip()
-    if stripped in ("", "...", "…") or len(stripped.splitlines()) < 8:
+    if stripped in ("", "...", "…") or len(stripped.splitlines()) < 4:
         return "ValidationError: Generated code is incomplete or contains only placeholders ('...')."
     try:
         tree = ast.parse(stripped)
@@ -189,10 +189,13 @@ def check_generated_code(code: str) -> Optional[str]:
 
 def run_pipeline(run_dir: str, problem_type: str, candidates: Sequence[str],
                  dataset_path: Optional[str] = None, timeout: int = DEFAULT_TIMEOUT,
-                 backend: Optional[str] = None) -> Tuple[bool, str, str, Optional[dict]]:
+                 backend: Optional[str] = None, preprocessing: Optional[dict] = None
+                 ) -> Tuple[bool, str, str, Optional[dict]]:
     """Check pipeline.py, run the evaluation harness on it and verify the outputs.
 
     ``candidates`` are the model names from the strategy; the harness compares them.
+    ``preprocessing`` holds the strategy's numeric_imputation, numeric_scaling and
+    categorical_encoding; the harness builds the preprocessor from them.
 
     Returns (succeeded, stdout, stderr, metrics). Success means the harness
     exited cleanly AND wrote a readable metrics.json AND a non-empty model.joblib.
@@ -207,7 +210,8 @@ def run_pipeline(run_dir: str, problem_type: str, candidates: Sequence[str],
     shutil.copy(HARNESS_PATH, run / "evaluate.py")
     if not dataset_path:
         raise ValueError("run_pipeline needs dataset_path: the harness passes it to load_data().")
-    config = {"candidates": list(candidates), "dataset_path": str(Path(dataset_path).resolve())}
+    config = {"candidates": list(candidates), "dataset_path": str(Path(dataset_path).resolve()),
+              "preprocessing": dict(preprocessing or {})}
     (run / "candidates.json").write_text(json.dumps(config, indent=2), encoding="utf-8")
     for name in ("metrics.json", "model.joblib"):
         (run / name).unlink(missing_ok=True)

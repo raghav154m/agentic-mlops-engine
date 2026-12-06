@@ -7,8 +7,8 @@ from agents.llm import get_llm
 from agents.utils import clean_extracted_code, save_script
 
 # Shared with the debugger so both agents write code to the same contract.
-PIPELINE_CONTRACT = """Write a Python module named pipeline.py that defines EXACTLY these two top-level functions,
-implementing the strategy below exactly:
+PIPELINE_CONTRACT = """Write a Python module named pipeline.py that defines EXACTLY ONE top-level function,
+implementing the data-preparation part of the strategy below:
 
 def load_data(dataset_path):
     \"\"\"Return (X, y): X is a pandas DataFrame of features, y is the target Series.\"\"\"
@@ -16,28 +16,18 @@ def load_data(dataset_path):
       (the harness passes the path; never write a file path yourself)
     - y = df["{target_column}"]; X = all other columns
     - Drop the identifier columns {identifier_columns} and every column in the strategy's columns_to_drop
+    - Drop free-text columns with a different value in almost every row (names, addresses, ticket numbers)
     - Convert each column in text_number_columns to numbers: strip "%", "," and spaces, then
       pd.to_numeric(..., errors="coerce")
-    - Add each feature_engineering step as a new column, computed row by row from the listed columns
-      (guard against division by zero). Never use the target or statistics of the whole dataset.
-    - Drop free-text columns with a different value in almost every row (names, addresses, ticket numbers):
-      they cannot be one-hot encoded usefully
-    - Do NOT impute, scale, encode or drop rows here: that belongs in the preprocessor (avoids leakage)
-
-def build_preprocessor():
-    \"\"\"Return an UNFITTED sklearn ColumnTransformer. No model: the harness adds the models.\"\"\"
-    - Numeric columns: make_column_selector(dtype_include=np.number) ->
-      SimpleImputer(strategy=<numeric_imputation>), then <numeric_scaling>:
-      "standard" -> StandardScaler(), "robust" -> RobustScaler(), "none" -> no scaler
-    - Categorical columns: make_column_selector(dtype_exclude=np.number) ->
-      SimpleImputer(strategy="most_frequent"), then <categorical_encoding>:
-      "onehot" -> OneHotEncoder(handle_unknown="infrequent_if_exist", max_categories=20, sparse_output=False)
-      "ordinal" -> OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
+    - Add each feature_engineering step as a new column named after the step, in the order listed,
+      computed row by row from its columns (a step may use columns added by earlier steps).
+      Guard against division by zero. Never use the target or statistics of the whole dataset.
+    - Do NOT impute, scale or encode, and do not drop rows: the harness builds that preprocessing
+      from the strategy's numeric_imputation, numeric_scaling and categorical_encoding.
 
 STRICT RULES:
-- Do NOT create a model, fit anything, run cross-validation, print metrics or save files.
-  A fixed evaluation harness imports this module, builds the strategy's candidate models and does all of that.
-- Use only pandas, numpy and scikit-learn.
+- Define only load_data. Do NOT create models or preprocessors, fit anything, print metrics or save files.
+- Use only pandas and numpy.
 - No code at module level except imports and constants.
 - Never use '...' or placeholders. Write every line in full.
 - Output ONLY the code, inside a single ```python ... ``` block."""
@@ -51,7 +41,7 @@ class CodeGeneratorAgent:
             ("user", """Columns (name: dtype, % missing):
 {columns}
 
-Strategy to implement (the models in candidate_models are built by the harness, not by you):
+Strategy (the harness builds the preprocessing and the candidate_models; you write load_data):
 {strategy_json}
 
 Write pipeline.py."""),

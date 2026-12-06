@@ -16,6 +16,7 @@ from runner.sandbox import run_pipeline, sandbox_backend
 from workflow.state import MLOpsState
 
 RUNS_DIR = Path("runs")
+PREPROCESSING_KEYS = ("numeric_imputation", "numeric_scaling", "categorical_encoding")
 MAX_RETRIES = 3
 
 
@@ -96,6 +97,7 @@ def sandbox_node(state: MLOpsState) -> dict:
         state["run_dir"], state["problem_type"],
         candidates=[c["algorithm"] for c in state["strategy"]["candidate_models"]],
         dataset_path=state["dataset_path"], backend=state.get("sandbox"),
+        preprocessing={k: state["strategy"][k] for k in PREPROCESSING_KEYS},
     )
 
     if success:
