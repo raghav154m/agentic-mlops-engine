@@ -65,6 +65,37 @@ On 20 datasets whose only feature was random noise, the simpler "best of three, 
 
 The LLM runs on [Groq](https://groq.com/): `openai/gpt-oss-20b`, falling back to `openai/gpt-oss-120b` if a call fails. Set `GROQ_MODELS` in `.env` to change the list.
 
+## Results
+
+On 16 datasets (11 classification, 5 regression; 150 to 3,000 rows), in one full benchmark run:
+
+| | |
+|---|---|
+| Working pipeline on the first try, no debugging needed | **16/16** |
+| Beats the dummy baseline (nested CV, gain larger than its fold-to-fold spread) | **16/16** |
+| Compared with a no-LLM RandomForest pipeline, within ±0.01 counted as a tie | better on 6, tied on 8, worse on 2 |
+| Dropped Titanic's leaky `boat` and `body` columns on its own | yes |
+
+![Benchmark chart](benchmark/results/20261206-204814/chart.png)
+
+The agent's clearest gains are on messy or imbalanced data: diabetes progression (R² +0.05), the churn sample (+0.06 balanced accuracy), bank marketing (+0.03). It is behind on house prices (R² −0.03). Full table: [`benchmark/results/20261206-204814/summary.md`](benchmark/results/20261206-204814/summary.md).
+
+### What the benchmark changed
+
+The first runs exposed problems the unit tests had not, and fixing them moved the numbers more than anything else:
+
+| Run | Design | Working on first try | Working in the end |
+|---|---|---|---|
+| 1 | LLM writes data loading, preprocessing and the file path | 8/16 | 14/16 (debugger fixed 6) |
+| 2 | Path passed in by the harness; faster evaluation | 6/16 | 12/16 (debugger fixed 6) |
+| 3 | LLM writes only `load_data`; preprocessing built from the strategy | **16/16** | **16/16** |
+
+- Run 1: the LLM invented a file path on one dataset, and evaluation was too slow on another.
+- Run 2: two runs stopped because my validator rejected valid chained features, and LLM-written preprocessing broke in ways the debugger could not fix.
+- Run 3: the LLM writes code only where judgment is needed. **Giving it less code to write did more for reliability than the self-healing loop.**
+
+Caveats: this is one run per dataset, and LLM output varies between runs. Tables over 3,000 rows were subsampled, models use fixed hyperparameters, and the reference is a simple pipeline, not a tuned one.
+
 ## Quick start
 
 Requires Python 3.10+, a free Groq API key and [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running). The first run builds the sandbox image, which takes about a minute.
@@ -165,7 +196,7 @@ The tests need no API key. The sandbox isolation tests run only when Docker is r
 2. ~~Correctness: fixed evaluation harness with baseline, verified outputs, per-run folders, debugger with attempt history~~
 3. ~~Docker sandbox with no network access~~
 4. ~~Pydantic-validated strategy that drives the code, model comparison with nested CV, optional human review~~
-5. ~~Benchmark across public datasets~~ (script ready; results to be published)
+5. ~~Benchmark across public datasets~~
 6. Live Streamlit progress, CI, hosted demo
 7. Project landing page
 
