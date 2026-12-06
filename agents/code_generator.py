@@ -7,28 +7,34 @@ from agents.llm import get_llm
 from agents.utils import clean_extracted_code, save_script
 
 # Shared with the debugger so both agents write code to the same contract.
-PIPELINE_CONTRACT = """Write a Python module named pipeline.py that defines EXACTLY these two top-level functions:
+PIPELINE_CONTRACT = """Write a Python module named pipeline.py that defines EXACTLY these two top-level functions,
+implementing the strategy below exactly:
 
 def load_data():
     \"\"\"Return (X, y): X is a pandas DataFrame of features, y is the target Series.\"\"\"
     - Read the CSV with: df = pd.read_csv(r"{dataset_path}")
     - y = df["{target_column}"]; X = all other columns
-    - Drop identifier columns from X: {identifier_columns}
-    - Clean text that holds numbers (e.g. "15%", "1,200") with pd.to_numeric(..., errors="coerce")
-    - Do NOT impute, scale, encode or drop rows here: that belongs in the pipeline (avoids leakage)
+    - Drop the identifier columns {identifier_columns} and every column in the strategy's columns_to_drop
+    - Convert each column in text_number_columns to numbers: strip "%", "," and spaces, then
+      pd.to_numeric(..., errors="coerce")
+    - Add each feature_engineering step as a new column, computed row by row from the listed columns
+      (guard against division by zero). Never use the target or statistics of the whole dataset.
+    - Do NOT impute, scale, encode or drop rows here: that belongs in the preprocessor (avoids leakage)
 
-def build_pipeline():
-    \"\"\"Return an UNFITTED scikit-learn Pipeline: preprocessing + one {problem_type} model.\"\"\"
-    - Use ColumnTransformer with make_column_selector(dtype_include=np.number) for numeric
-      columns and make_column_selector(dtype_exclude=np.number) for categorical columns
-    - Numeric: SimpleImputer + scaling. Categorical: SimpleImputer(strategy="most_frequent")
-      + OneHotEncoder(handle_unknown="ignore")
-    - For classification, set class_weight="balanced" if the model supports it
-    - Set random_state=42 where the model supports it
+def build_preprocessor():
+    \"\"\"Return an UNFITTED sklearn ColumnTransformer. No model: the harness adds the models.\"\"\"
+    - Numeric columns: make_column_selector(dtype_include=np.number) ->
+      SimpleImputer(strategy=<numeric_imputation>), then <numeric_scaling>:
+      "standard" -> StandardScaler(), "robust" -> RobustScaler(), "none" -> no scaler
+    - Categorical columns: make_column_selector(dtype_exclude=np.number) ->
+      SimpleImputer(strategy="most_frequent"), then <categorical_encoding>:
+      "onehot" -> OneHotEncoder(handle_unknown="ignore", sparse_output=False)
+      "ordinal" -> OrdinalEncoder(handle_unknown="use_encoded_value", unknown_value=-1)
 
 STRICT RULES:
-- Do NOT fit the model, run cross-validation, print metrics or save files.
-  A fixed evaluation harness imports this module and does all of that.
+- Do NOT create a model, fit anything, run cross-validation, print metrics or save files.
+  A fixed evaluation harness imports this module, builds the strategy's candidate models and does all of that.
+- Use only pandas, numpy and scikit-learn.
 - No code at module level except imports and constants.
 - Never use '...' or placeholders. Write every line in full.
 - Output ONLY the code, inside a single ```python ... ``` block."""
@@ -42,7 +48,7 @@ class CodeGeneratorAgent:
             ("user", """Columns (name: dtype, % missing):
 {columns}
 
-Strategy to implement:
+Strategy to implement (the models in candidate_models are built by the harness, not by you):
 {strategy_json}
 
 Write pipeline.py."""),

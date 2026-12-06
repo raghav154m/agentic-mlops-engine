@@ -68,3 +68,11 @@ def test_problem_type_is_inferred_in_code(values, expected):
 def test_unknown_target_gives_a_clear_error():
     with pytest.raises(ValueError, match="not found"):
         DatasetProfiler(str(SAMPLE)).generate_profile(target_column="nope")
+
+
+def test_regression_sample_is_profiled_as_regression():
+    regression = Path(__file__).resolve().parent.parent / "data" / "sample_regression.csv"
+    profile = DatasetProfiler(str(regression)).generate_profile(target_column="price_lakhs")
+    assert profile["target"]["problem_type"] == "regression"
+    assert profile["columns"]["listing_id"]["is_identifier"] is True
+    assert profile["columns"]["area_sqft"]["inferred_type"] in ("object", "str", "string")

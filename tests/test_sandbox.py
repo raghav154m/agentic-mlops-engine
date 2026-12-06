@@ -4,7 +4,10 @@ import textwrap
 import pytest
 
 from runner.sandbox import check_generated_code, execute_script, run_pipeline
-from tests.pipelines import BROKEN_PIPELINE, GOOD_PIPELINE, USELESS_PIPELINE
+from tests.pipelines import (
+    BROKEN_PIPELINE, CANDIDATES, GOOD_PIPELINE, REGRESSION_CANDIDATES, REGRESSION_PIPELINE, SAMPLE_REGRESSION,
+    USELESS_PIPELINE,
+)
 
 
 def write(path, code):
@@ -44,7 +47,7 @@ def test_missing_script(tmp_path):
 @pytest.mark.parametrize("code, expected", [
     ("...", "incomplete"),
     ("def load_data(:\n" + "x = 1\n" * 10, "SyntaxError"),
-    ("def load_data():\n    pass\n" + "x = 1\n" * 10, "build_pipeline"),
+    ("def load_data():\n    pass\n" + "x = 1\n" * 10, "build_preprocessor"),
 ])
 def test_bad_code_is_rejected_before_running(code, expected):
     assert expected in check_generated_code(code)
@@ -61,11 +64,16 @@ def make_run(tmp_path, code):
     return str(tmp_path)
 
 
+def run(tmp_path, code, problem_type="classification", candidates=CANDIDATES):
+    return run_pipeline(make_run(tmp_path, code), problem_type, candidates)
+
+
 def test_good_pipeline_produces_verified_outputs(tmp_path):
-    ok, stdout, stderr, metrics = run_pipeline(make_run(tmp_path, GOOD_PIPELINE), "classification")
+    ok, stdout, stderr, metrics = run(tmp_path, GOOD_PIPELINE)
     assert ok, stderr
     assert (tmp_path / "model.joblib").stat().st_size > 0
     assert json.loads((tmp_path / "metrics.json").read_text()) == metrics
+    assert json.loads((tmp_path / "candidates.json").read_text()) == {"candidates": CANDIDATES}
     assert metrics["primary_metric"] == "balanced_accuracy"
     assert metrics["baseline"]["balanced_accuracy"] == 0.5
     assert metrics["beats_baseline"] is True
@@ -73,34 +81,66 @@ def test_good_pipeline_produces_verified_outputs(tmp_path):
     assert "beats the baseline" in stdout
 
 
-def test_model_that_does_not_beat_baseline_is_flagged(tmp_path):
-    ok, stdout, _, metrics = run_pipeline(make_run(tmp_path, USELESS_PIPELINE), "classification")
+def test_every_candidate_is_compared_and_the_best_is_kept(tmp_path):
+    ok, stdout, stderr, metrics = run(tmp_path, GOOD_PIPELINE)
+    assert ok, stderr
+    assert set(metrics["candidates"]) == set(CANDIDATES)
+    best = max(CANDIDATES, key=lambda n: metrics["candidates"][n]["balanced_accuracy"])
+    assert metrics["estimator"] == best
+    assert len(metrics["picks_per_outer_fold"]) == metrics["cv_folds"]
+    for name in CANDIDATES:
+        assert f"candidate {name}" in stdout
+
+
+def test_regression_pipeline(tmp_path):
+    ok, _, stderr, metrics = run_pipeline(
+        make_run(tmp_path, REGRESSION_PIPELINE), "regression", REGRESSION_CANDIDATES, dataset_path=str(SAMPLE_REGRESSION)
+    )
+    assert ok, stderr
+    assert metrics["primary_metric"] == "r2"
+    assert set(metrics["model"]) == {"r2", "rmse", "mae"}
+    assert metrics["model"]["r2"] > 0.8 and metrics["beats_baseline"] is True
+
+
+def test_noise_does_not_beat_the_baseline(tmp_path):
+    """Choosing the best of three models on pure noise must not count as a win (nested CV)."""
+    ok, stdout, _, metrics = run(tmp_path, USELESS_PIPELINE)
     assert ok
     assert metrics["beats_baseline"] is False
     assert "does NOT beat" in stdout
 
 
 def test_runtime_error_fails_the_run(tmp_path):
-    ok, _, stderr, metrics = run_pipeline(make_run(tmp_path, BROKEN_PIPELINE), "classification")
+    ok, _, stderr, metrics = run(tmp_path, BROKEN_PIPELINE)
     assert not ok and metrics is None
     assert "KeyError" in stderr
 
 
-def test_wrong_estimator_type_fails_the_run(tmp_path):
-    ok, _, stderr, _ = run_pipeline(make_run(tmp_path, GOOD_PIPELINE), "regression")
-    assert not ok and "returned a classifier" in stderr
+def test_wrong_model_type_for_the_task_fails_the_run(tmp_path):
+    ok, _, stderr, _ = run(tmp_path, GOOD_PIPELINE, problem_type="regression", candidates=CANDIDATES)
+    assert not ok and "Unknown regression models" in stderr
 
 
-def test_pipeline_that_trains_nothing_fails_the_run(tmp_path):
-    lazy = GOOD_PIPELINE.replace("    return Pipeline([(\"pre\", pre), (\"clf\", model)])", "    return None")
-    ok, _, stderr, _ = run_pipeline(make_run(tmp_path, lazy), "classification")
-    assert not ok and "unfitted scikit-learn estimator" in stderr
+def test_preprocessor_with_a_model_inside_fails_the_run(tmp_path):
+    sneaky = GOOD_PIPELINE.replace(
+        "    return ColumnTransformer([",
+        "    from sklearn.linear_model import LogisticRegression\n"
+        "    return Pipeline([('pre', ColumnTransformer([",
+    ).rstrip().removesuffix("])") + "])), ('model', LogisticRegression())])\n"
+    ok, _, stderr, _ = run(tmp_path, sneaky)
+    assert not ok and "must not include a model" in stderr
+
+
+def test_preprocessor_that_returns_nothing_fails_the_run(tmp_path):
+    lazy = GOOD_PIPELINE.replace("    return ColumnTransformer([", "    return None\n    ColumnTransformer([")
+    ok, _, stderr, _ = run(tmp_path, lazy)
+    assert not ok and "unfitted scikit-learn transformer" in stderr
 
 
 def test_stale_outputs_from_an_earlier_attempt_are_removed(tmp_path):
     (tmp_path / "metrics.json").write_text("{}")
     (tmp_path / "model.joblib").write_text("old")
-    ok, _, _, _ = run_pipeline(make_run(tmp_path, BROKEN_PIPELINE), "classification")
+    ok, _, _, _ = run(tmp_path, BROKEN_PIPELINE)
     assert not ok
     assert not (tmp_path / "metrics.json").exists()
     assert not (tmp_path / "model.joblib").exists()
