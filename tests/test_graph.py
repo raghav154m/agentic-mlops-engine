@@ -2,56 +2,18 @@
 from pathlib import Path
 
 import pytest
-
-import workflow.graph as graph
 from langgraph.graph import END
 
-SAMPLE = Path(__file__).resolve().parent.parent / "data" / "sample_dataset.csv"
-
-WORKING_CODE = f'''
-import os
-import joblib
-import pandas as pd
-from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import RandomForestClassifier
-from sklearn.impute import SimpleImputer
-from sklearn.model_selection import StratifiedKFold, cross_val_score
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
-
-df = pd.read_csv(r"{SAMPLE}")
-X = df.drop(columns=["churn", "customer_id"])
-X["discount"] = pd.to_numeric(X["discount"].str.rstrip("%"), errors="coerce")
-y = df["churn"]
-num = X.select_dtypes("number").columns.tolist()
-cat = X.select_dtypes(exclude="number").columns.tolist()
-pre = ColumnTransformer([
-    ("num", SimpleImputer(strategy="median"), num),
-    ("cat", Pipeline([("imp", SimpleImputer(strategy="most_frequent")),
-                      ("ohe", OneHotEncoder(handle_unknown="ignore"))]), cat),
-])
-model = Pipeline([("pre", pre), ("clf", RandomForestClassifier(n_estimators=50, random_state=0))])
-scores = cross_val_score(model, X, y, cv=StratifiedKFold(3))
-print(f"cv_accuracy={{scores.mean():.3f}}")
-model.fit(X, y)
-os.makedirs("artifacts", exist_ok=True)
-joblib.dump(model, "artifacts/model.joblib")
-'''
-
-# Same script with a bug the debugger must fix (wrong column name).
-BROKEN_CODE = WORKING_CODE.replace('df["churn"]', 'df["Churn"]')
-
-
-def save(code, output_path="sandbox_workspace/generated_pipeline.py"):
-    Path(output_path).parent.mkdir(parents=True, exist_ok=True)
-    Path(output_path).write_text(code)
-    return output_path
+import workflow.graph as graph
+from agents.debugger_agent import format_history
+from agents.utils import save_script
+from tests.pipelines import BROKEN_PIPELINE, GOOD_PIPELINE, SAMPLE
 
 
 class FakeStrategyAgent:
-    def generate_strategy(self, dataset_profile, target_column):
+    def generate_strategy(self, dataset_profile, target_column, problem_type):
         return {
-            "task_summary": {"target_column": target_column, "problem_type": "classification"},
+            "task_summary": {"target_column": target_column, "problem_type": problem_type},
             "data_strategy": {
                 "data_cleaning": {"steps": [{"step": "Impute", "column_names": ["age"], "description": "median"}]},
                 "feature_engineering": {"steps": []},
@@ -61,25 +23,23 @@ class FakeStrategyAgent:
 
 
 class FakeCoder:
-    code = BROKEN_CODE
+    def generate_code(self, dataset_path, target_column, problem_type, profile, strategy):
+        assert problem_type == "classification"
+        return BROKEN_PIPELINE
 
-    def generate_code(self, dataset_path, target_column, strategy):
-        return self.code
-
-    def save_script(self, code):
-        return save(code)
+    def save_script(self, code, output_path):
+        return save_script(code, output_path)
 
 
 class FakeDebugger:
-    calls = 0
+    calls = []
 
-    def fix_code(self, broken_code, error_logs, dataset_path, target_column):
-        FakeDebugger.calls += 1
-        assert "KeyError" in error_logs
-        return WORKING_CODE
+    def fix_code(self, broken_code, error_logs, previous_attempts, **context):
+        FakeDebugger.calls.append({"error": error_logs, "history": previous_attempts, **context})
+        return GOOD_PIPELINE
 
-    def save_script(self, code):
-        return save(code)
+    def save_script(self, code, output_path):
+        return save_script(code, output_path)
 
 
 @pytest.fixture
@@ -88,13 +48,12 @@ def fake_agents(monkeypatch, tmp_path):
     monkeypatch.setattr(graph, "StrategyAgent", FakeStrategyAgent)
     monkeypatch.setattr(graph, "CodeGeneratorAgent", FakeCoder)
     monkeypatch.setattr(graph, "DebuggerAgent", FakeDebugger)
-    FakeDebugger.calls = 0
+    FakeDebugger.calls = []
     return tmp_path
 
 
 def run_graph():
-    app = graph.build_mlops_graph()
-    return app.invoke({"dataset_path": str(SAMPLE), "target_column": "churn", "retry_count": 0})
+    return graph.build_mlops_graph().invoke(graph.initial_state(str(SAMPLE), "churn"))
 
 
 def test_self_healing_run_end_to_end(fake_agents):
@@ -102,19 +61,41 @@ def test_self_healing_run_end_to_end(fake_agents):
 
     assert result["execution_status"] is True
     assert result["retry_count"] == 1
-    assert FakeDebugger.calls == 1
-    assert "cv_accuracy=" in result["stdout"]
-    for artifact in ["artifacts/pipeline.py", "artifacts/summary_report.pdf", "artifacts/model.joblib"]:
-        assert (fake_agents / artifact).exists(), artifact
+    assert len(FakeDebugger.calls) == 1
+    assert "KeyError" in FakeDebugger.calls[0]["error"]
+    assert FakeDebugger.calls[0]["identifier_columns"] == ["customer_id"]
+    assert result["metrics"]["beats_baseline"] is True
+
+    run_dir = Path(result["run_dir"])
+    assert run_dir.parent == fake_agents / "runs"
+    for name in ["pipeline.py", "evaluate.py", "model.joblib", "metrics.json", "summary_report.pdf"]:
+        assert (run_dir / name).exists(), name
 
 
-def test_gives_up_after_three_retries(fake_agents, monkeypatch):
-    monkeypatch.setattr(FakeDebugger, "fix_code", lambda self, broken_code, **kw: broken_code)
+def test_each_run_gets_its_own_folder(fake_agents):
+    first, second = run_graph(), run_graph()
+    assert first["run_dir"] != second["run_dir"]
+
+
+def test_gives_up_after_three_retries_and_keeps_history(fake_agents, monkeypatch):
+    def never_fixes(self, broken_code, error_logs, previous_attempts, **context):
+        FakeDebugger.calls.append({"history": previous_attempts})
+        return broken_code
+
+    monkeypatch.setattr(FakeDebugger, "fix_code", never_fixes)
     result = run_graph()
 
     assert result["execution_status"] is False
     assert result["retry_count"] == 3
-    assert not (fake_agents / "artifacts" / "pipeline.py").exists()
+    assert len(result["attempt_history"]) == 4
+    # Each retry sees the earlier failures (the latest one is passed separately as the current error).
+    assert [len(c["history"]) for c in FakeDebugger.calls] == [0, 1, 2]
+    assert not (Path(result["run_dir"]) / "summary_report.pdf").exists()
+
+
+def test_history_summary_uses_last_error_line():
+    text = format_history([{"attempt": 1, "error": "Traceback...\nKeyError: 'Churn'"}])
+    assert text == "- Attempt 1: failed with: KeyError: 'Churn'"
 
 
 @pytest.mark.parametrize(
