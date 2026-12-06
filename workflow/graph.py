@@ -3,7 +3,9 @@ import uuid
 from datetime import datetime
 from pathlib import Path
 
+from langgraph.checkpoint.memory import InMemorySaver
 from langgraph.graph import END, START, StateGraph
+from langgraph.types import Command, interrupt
 
 from agents.code_generator import CodeGeneratorAgent
 from agents.debugger_agent import DebuggerAgent
@@ -48,8 +50,29 @@ def strategy_node(state: MLOpsState) -> dict:
         dataset_profile=state["profile"],
         target_column=state["target_column"],
         problem_type=state["problem_type"],
+        feedback=state.get("review_feedback"),
+        previous=state.get("strategy"),
     )
-    return {"strategy": strategy}
+    models = ", ".join(c["algorithm"] for c in strategy["candidate_models"])
+    print(f"   Candidate models: {models}")
+    print(f"   Rationale: {strategy['rationale']}")
+    return {"strategy": strategy, "review_feedback": None}
+
+
+def review_node(state: MLOpsState) -> dict:
+    """Optionally pause for a person to approve the strategy before any code is written.
+
+    Uses LangGraph's interrupt(): the graph's state is checkpointed and the run
+    resumes with Command(resume={"approved": bool, "feedback": str}).
+    """
+    if not state.get("require_approval"):
+        return {"strategy_approved": True}
+    decision = interrupt({"strategy": state["strategy"], "problem_type": state["problem_type"]})
+    if decision.get("approved"):
+        print("✅ Strategy approved by reviewer.")
+        return {"strategy_approved": True}
+    print(f"↩️ Strategy rejected. Feedback: {decision.get('feedback')}")
+    return {"strategy_approved": False, "review_feedback": decision.get("feedback") or "Try a different plan."}
 
 
 def coder_node(state: MLOpsState) -> dict:
@@ -70,7 +93,9 @@ def sandbox_node(state: MLOpsState) -> dict:
     attempt = state.get("retry_count", 0) + 1
     print(f"\n⚙️ [Node 4: Sandbox Runner] Evaluating pipeline.py (attempt {attempt})...")
     success, stdout, stderr, metrics = run_pipeline(
-        state["run_dir"], state["problem_type"], dataset_path=state["dataset_path"], backend=state.get("sandbox")
+        state["run_dir"], state["problem_type"],
+        candidates=[c["algorithm"] for c in state["strategy"]["candidate_models"]],
+        dataset_path=state["dataset_path"], backend=state.get("sandbox"),
     )
 
     if success:
@@ -105,6 +130,7 @@ def debugger_node(state: MLOpsState) -> dict:
         problem_type=state["problem_type"],
         identifier_columns=identifier_columns(state),
         previous_attempts=history[:-1],  # the latest attempt is already shown as the current error
+        strategy=state["strategy"],
     )
     script_path = debugger.save_script(fixed_code, state["script_path"])
     return {"generated_code": fixed_code, "script_path": script_path, "retry_count": current_retry}
@@ -129,6 +155,10 @@ def exporter_node(state: MLOpsState) -> dict:
 
 # --- Conditional routing ---
 
+def route_after_review(state: MLOpsState) -> str:
+    return "coder_node" if state.get("strategy_approved") else "strategy_node"
+
+
 def route_after_sandbox(state: MLOpsState) -> str:
     if state.get("execution_status"):
         return "exporter_node"
@@ -140,11 +170,14 @@ def route_after_sandbox(state: MLOpsState) -> str:
 
 # --- Build the graph ---
 
-def build_mlops_graph():
+def build_mlops_graph(checkpointer=None):
+    """Compile the workflow. Pass a checkpointer (e.g. InMemorySaver()) to enable
+    pausing for strategy approval; invoke it then with config={"configurable": {"thread_id": ...}}."""
     builder = StateGraph(MLOpsState)
 
     builder.add_node("profiler_node", profiler_node)
     builder.add_node("strategy_node", strategy_node)
+    builder.add_node("review_node", review_node)
     builder.add_node("coder_node", coder_node)
     builder.add_node("sandbox_node", sandbox_node)
     builder.add_node("debugger_node", debugger_node)
@@ -152,7 +185,10 @@ def build_mlops_graph():
 
     builder.add_edge(START, "profiler_node")
     builder.add_edge("profiler_node", "strategy_node")
-    builder.add_edge("strategy_node", "coder_node")
+    builder.add_edge("strategy_node", "review_node")
+    builder.add_conditional_edges(
+        "review_node", route_after_review, {"coder_node": "coder_node", "strategy_node": "strategy_node"}
+    )
     builder.add_edge("coder_node", "sandbox_node")
     builder.add_conditional_edges(
         "sandbox_node",
@@ -161,21 +197,52 @@ def build_mlops_graph():
     )
     builder.add_edge("debugger_node", "sandbox_node")
     builder.add_edge("exporter_node", END)
-    return builder.compile()
+    return builder.compile(checkpointer=checkpointer)
 
 
-def initial_state(dataset_path: str, target_column: str) -> MLOpsState:
-    return {"dataset_path": dataset_path, "target_column": target_column, "retry_count": 0, "attempt_history": []}
+def initial_state(dataset_path: str, target_column: str, require_approval: bool = False) -> MLOpsState:
+    return {"dataset_path": dataset_path, "target_column": target_column, "retry_count": 0,
+            "attempt_history": [], "require_approval": require_approval}
+
+
+def show_strategy(strategy: dict) -> None:
+    print("\n" + "-" * 60)
+    print("📋 Proposed strategy")
+    print("-" * 60)
+    print(f"Drop columns:        {strategy['columns_to_drop'] or 'none'}")
+    print(f"Text -> number:      {strategy['text_number_columns'] or 'none'}")
+    print(f"Numeric:             impute {strategy['numeric_imputation']}, scale {strategy['numeric_scaling']}")
+    print(f"Categorical:         {strategy['categorical_encoding']} encoding")
+    for step in strategy["feature_engineering"]:
+        print(f"New feature:         {step['name']}: {step['description']}")
+    for c in strategy["candidate_models"]:
+        print(f"Candidate model:     {c['algorithm']}: {c['reason']}")
+    print(f"Rationale:           {strategy['rationale']}")
+    print("-" * 60)
+
+
+def run_with_review(app, state: MLOpsState, config: dict) -> dict:
+    """Run the graph, asking on the terminal whenever it pauses for strategy approval."""
+    result = app.invoke(state, config)
+    while result.get("__interrupt__"):
+        show_strategy(result["__interrupt__"][0].value["strategy"])
+        answer = input("Approve this strategy? [y = approve / anything else = feedback for a new plan]: ").strip()
+        decision = {"approved": True} if answer.lower() in ("y", "yes") else {"approved": False, "feedback": answer}
+        result = app.invoke(Command(resume=decision), config)
+    return result
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run the agentic MLOps workflow on a CSV file.")
     parser.add_argument("--data", default="data/sample_dataset.csv", help="Path to the CSV file")
     parser.add_argument("--target", default="churn", help="Name of the target column")
+    parser.add_argument("--review", action="store_true", help="Approve the strategy before any code is written")
     args = parser.parse_args()
 
     print("🚀 Starting Agentic MLOps workflow...")
-    final = build_mlops_graph().invoke(initial_state(args.data, args.target))
+    app = build_mlops_graph(checkpointer=InMemorySaver())
+    config = {"configurable": {"thread_id": uuid.uuid4().hex}}
+    final = run_with_review(app, initial_state(args.data, args.target, args.review), config)
 
     print("\n" + "=" * 45)
     print("🏁 Workflow summary")
