@@ -10,8 +10,8 @@ A LangGraph workflow that takes a CSV and a target column, plans a machine-learn
 flowchart TD
     A[CSV + target column] --> B[Profiler<br/>pandas statistics, no LLM]
     B --> C[Strategy agent<br/>LLM plans cleaning, features, model]
-    C --> D[Coder agent<br/>LLM writes a scikit-learn script]
-    D --> E[Sandbox runner<br/>runs the script with a timeout]
+    C --> D[Coder agent<br/>LLM writes pipeline.py]
+    D --> E[Sandbox runner<br/>Docker container: fixed harness<br/>runs CV, baseline, metrics]
     E -- failed, retries left --> F[Debugger agent<br/>LLM fixes code from the traceback<br/>and earlier failed attempts]
     F --> E
     E -- succeeded --> G[Exporter<br/>PDF report]
