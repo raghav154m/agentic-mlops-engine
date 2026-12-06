@@ -4,7 +4,9 @@
 
 A LangGraph workflow that takes a CSV and a target column, plans a machine-learning pipeline with an LLM, writes the scikit-learn code, compares several models against a baseline with nested cross-validation, and repairs the code itself when it crashes.
 
-**[Try the live demo](https://raghav154m-agentic-mlops-engine-app-oxkpix.streamlit.app/)**: runs on the sample datasets with your own free [Groq API key](https://console.groq.com/keys), which is used only for that run and never stored.
+**[Try the live demo](https://raghav154m-agentic-mlops-engine-app-oxkpix.streamlit.app/)** · **[Project page](https://raghav154m.github.io/agentic-mlops-engine/)**
+
+The demo runs on the sample datasets with your own free [Groq API key](https://console.groq.com/keys), which is used only for that run and never stored.
 
 ## How it works
 
@@ -206,15 +208,14 @@ The tests need no API key. The sandbox isolation tests run only when Docker is r
 - Generated pipelines can only use pandas, NumPy and scikit-learn, the libraries in the sandbox image. Candidate models are limited to the eight in `agents/schemas.py` (logistic/ridge regression, random forest, extra trees, histogram gradient boosting), with fixed hyperparameters (no tuning yet).
 - Nested CV costs about three times as much compute as plain CV. That's fine for small and medium tables but slow for very large ones.
 
-## Roadmap
+## What's next
 
-1. ~~Make the repo runnable: dependencies, sample data, tests~~
-2. ~~Correctness: fixed evaluation harness with baseline, verified outputs, per-run folders, debugger with attempt history~~
-3. ~~Docker sandbox with no network access~~
-4. ~~Pydantic-validated strategy that drives the code, model comparison with nested CV, optional human review~~
-5. ~~Benchmark across public datasets~~
-6. ~~Live progress, plan review and debugger diffs in the app; CI~~ (hosted demo: see [Deploying the app](#deploying-the-app))
-7. Project landing page
+- **Hyperparameter tuning** inside the nested CV. Models currently use fixed settings, which is probably why house prices trails the reference.
+- **Target transforms** for skewed regression targets (e.g. log prices).
+- **Repeated benchmark runs** to report a range rather than a single result, since LLM output varies between runs.
+- **Token and cost tracking** per run.
+
+The project page (`docs/index.html`) is a single static file served by GitHub Pages.
 
 ## License
 
