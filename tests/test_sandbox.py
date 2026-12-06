@@ -185,3 +185,23 @@ def test_single_candidate_runs(tmp_path):
 def test_dataset_path_is_required(tmp_path):
     with pytest.raises(ValueError, match="dataset_path"):
         run_pipeline(make_run(tmp_path, GOOD_PIPELINE), "classification", CANDIDATES)
+
+
+def test_a_same_length_fix_in_the_same_second_is_what_runs(tmp_path):
+    """Regression test: Python's .pyc check uses size and mtime (to the second), so a fix of the
+    same length written right after a failed attempt used to run the old compiled code."""
+    import os
+    run_dir = make_run(tmp_path, BROKEN_PIPELINE)
+    ok, _, stderr, _ = run_pipeline(run_dir, "classification", ["LogisticRegression"], dataset_path=str(SAMPLE))
+    assert not ok and "KeyError" in stderr
+
+    fixed = BROKEN_PIPELINE.replace('df["Churn"]', 'df["churn"]')
+    assert len(fixed) == len(BROKEN_PIPELINE)
+    path = tmp_path / "pipeline.py"
+    stat = path.stat()
+    path.write_text(fixed)
+    os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns))  # same size, same timestamp: worst case
+
+    ok, _, stderr, _ = run_pipeline(run_dir, "classification", ["LogisticRegression"], dataset_path=str(SAMPLE))
+    assert ok, stderr
+    assert not (tmp_path / "__pycache__").exists()
